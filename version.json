@@ -1,6 +1,6 @@
 {
-  "version": "1.5.0",
-  "apkUrl": "https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/CangVoiceIME-1.5.0.apk",
-  "sizeBytes": 6298349,
-  "notes": "倉語輸入法 v1.5.0：\n• 所有顯示名稱統一為「倉語輸入法」\n• 1:1 還原 Gboard 倉頡截圖排版：頂部 7 格均分可自訂次序工具列（含白圓底還原掣）、預設純白 1–0 數字列、右上角小寫英文字母、空心 Shift／Backspace、底排 ?123｜😊/，｜純白滑動空格鍵｜。｜↵\n• 新增「倉頡連打／不停輸入」（自動分詞，上限 30 碼）：如 onfvnd 直接出「你好」、hdaetcu 出「香港」\n• 修復 OTA 檢查防快取，以後新版即時出現"
+  "version": "1.6.0",
+  "apkUrl": "https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/CangVoiceIME-1.6.0.apk",
+  "sizeBytes": 6320354,
+  "notes": "倉語輸入法 v1.6.0：\n• 語音輸入全面跟足 Gboard：頂部流線型動態 4 格聲波條（鍵盤留喺下面可隨時撳 ⌫ / 。 / ↵）、即時流式上屏（邊講邊出字並即時轉標點）、粵／EN／國 一按切換膠囊\n• 新增英文句首自動大寫＋中英之間智能補空格\n• 設定頁新增：預設語音語言、即時流式上屏開關、停頓後自動關咪（短句模式）\n• 完整保留 1:1 Gboard 倉頡排版、倉頡連打自動分詞、統一「倉語輸入法」名稱及防快取 OTA"
 }
