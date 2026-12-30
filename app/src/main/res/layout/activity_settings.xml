@@ -47,7 +47,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="v1.5.0"
+                    android:text="v1.6.0"
                     android:textColor="@color/brand_text_secondary"
                     android:textSize="12.5sp" />
             </LinearLayout>
@@ -619,6 +619,94 @@
                 android:layout_marginStart="20dp"
                 android:background="@color/brand_divider" />
 
+            <!-- Default voice language row -->
+            <LinearLayout
+                android:id="@+id/rowVoiceDefaultLang"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?android:attr/selectableItemBackground"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="20dp"
+                android:paddingTop="14dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="14dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="預設語音語言"
+                        android:textColor="@color/brand_text_primary"
+                        android:textSize="16sp" />
+
+                    <TextView
+                        android:id="@+id/tvVoiceLangSummary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="跟隨模式（倉頡＝粵語 / EN＝英文）"
+                        android:textColor="@color/brand_text_secondary"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="›"
+                    android:textColor="@color/brand_text_secondary"
+                    android:textSize="22sp" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="0.5dp"
+                android:layout_marginStart="20dp"
+                android:background="@color/brand_divider" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swVoiceLiveStream"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="20dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="10dp"
+                android:text="即時流式上屏（邊講邊出字）"
+                android:textColor="@color/brand_text_primary"
+                android:textSize="15.5sp" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="0.5dp"
+                android:layout_marginStart="20dp"
+                android:background="@color/brand_divider" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swVoiceAutoStop"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="20dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="10dp"
+                android:text="停頓後自動關咪（短句模式）"
+                android:textColor="@color/brand_text_primary"
+                android:textSize="15.5sp" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="0.5dp"
+                android:layout_marginStart="20dp"
+                android:background="@color/brand_divider" />
+
             <!-- Custom punctuation rules row -->
             <LinearLayout
                 android:id="@+id/cardPunctuationRules"
@@ -692,7 +780,7 @@
                 android:id="@+id/tvUpdateStatus"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="目前版本：v1.5.0"
+                android:text="目前版本：v1.6.0"
                 android:textColor="@color/brand_text_secondary"
                 android:textSize="13sp" />
 

@@ -86,6 +86,19 @@ class PrefsManager(context: Context) {
         get() = prefs.getBoolean(KEY_SHOW_NUMBER_ROW, true)
         set(value) = prefs.edit().putBoolean(KEY_SHOW_NUMBER_ROW, value).apply()
 
+    /** "auto" | "yue-Hant-HK" | "en-US" | "cmn-Hant-TW" */
+    var voiceDefaultLang: String
+        get() = prefs.getString(KEY_VOICE_DEFAULT_LANG, "auto") ?: "auto"
+        set(value) = prefs.edit().putString(KEY_VOICE_DEFAULT_LANG, value).apply()
+
+    var voiceAutoStopOnPause: Boolean
+        get() = prefs.getBoolean(KEY_VOICE_AUTO_STOP, false)
+        set(value) = prefs.edit().putBoolean(KEY_VOICE_AUTO_STOP, value).apply()
+
+    var voiceLiveStreaming: Boolean
+        get() = prefs.getBoolean(KEY_VOICE_LIVE_STREAM, true)
+        set(value) = prefs.edit().putBoolean(KEY_VOICE_LIVE_STREAM, value).apply()
+
     fun getToolbarItems(): List<com.cangvoice.ime.model.ToolbarItemState> =
         com.cangvoice.ime.model.ToolbarConfigLogic.parse(prefs.getString(KEY_TOOLBAR_CONFIG, null))
 
@@ -190,6 +203,9 @@ class PrefsManager(context: Context) {
         const val KEY_KEYCAP_LAYOUT = "cangjie_keycap_layout"
         const val KEY_SHOW_NUMBER_ROW = "show_number_row"
         const val KEY_TOOLBAR_CONFIG = "toolbar_config"
+        const val KEY_VOICE_DEFAULT_LANG = "voice_default_lang"
+        const val KEY_VOICE_AUTO_STOP = "voice_auto_stop_on_pause"
+        const val KEY_VOICE_LIVE_STREAM = "voice_live_stream"
         const val DEFAULT_UPDATE_FEED_URL =
             "https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/version.json"
         const val KEY_PUNCT_RULES = "punctuation_rules"

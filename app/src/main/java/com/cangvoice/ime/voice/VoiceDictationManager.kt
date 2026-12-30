@@ -12,8 +12,10 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 
 /**
- * Continuous Google SpeechRecognizer wrapper designed for running inside an InputMethodService.
- * Automatically chains recognition sessions across pauses until the user explicitly taps stop.
+ * Gboard-grade Google SpeechRecognizer wrapper supporting:
+ * - Cantonese (yue-Hant-HK), English (en-US), and Traditional Mandarin (cmn-Hant-TW)
+ * - Continuous dictation (auto-restarts across pauses) OR Gboard-style auto-stop on silence
+ * - Live streaming partial results & RMS level updates for header waveform bars
  */
 class VoiceDictationManager(
     private val context: Context,
@@ -31,27 +33,30 @@ class VoiceDictationManager(
     private var recognizer: SpeechRecognizer? = null
     private var isActive = false
     private var currentLanguageTag = LANG_CANTONESE
+    private var autoStopOnPause = false
     private var consecutiveErrors = 0
 
     private val restartRunnable = Runnable {
-        if (isActive) {
+        if (isActive && !autoStopOnPause) {
             startSingleSession()
         }
     }
 
     fun isListening(): Boolean = isActive
 
-    fun start(languageTag: String) {
+    fun start(languageTag: String, autoStopAfterSilence: Boolean = false) {
         currentLanguageTag = languageTag
+        autoStopOnPause = autoStopAfterSilence
+
         if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED
         ) {
-            listener.onErrorMessage("請先開啟麥克風權限", fatal = true)
+            listener.onErrorMessage("請前往「倉語輸入法」開啟麥克風權限", fatal = true)
             return
         }
 
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            listener.onErrorMessage("此裝置未安裝 Google 語音辨識服務", fatal = true)
+            listener.onErrorMessage("未安裝 Google 語音辨識服務", fatal = true)
             return
         }
 
@@ -121,15 +126,17 @@ class VoiceDictationManager(
                 when (error) {
                     SpeechRecognizer.ERROR_NO_MATCH,
                     SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
-                        // Normal pause during continuous dictation — seamlessly restart!
-                        scheduleRestart(200L)
+                        if (autoStopOnPause) {
+                            isActive = false
+                            listener.onListeningStateChanged(false, currentLanguageTag)
+                        } else {
+                            scheduleRestart(180L)
+                        }
                     }
-                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> {
-                        recreateAndRestart(450L)
-                    }
+                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> recreateAndRestart(420L)
                     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
                         isActive = false
-                        listener.onErrorMessage("麥克風權限未開啟，請前往「倉語輸入法」設定頁授權", fatal = true)
+                        listener.onErrorMessage("請前往「倉語輸入法」開啟麥克風權限", fatal = true)
                         listener.onListeningStateChanged(false, currentLanguageTag)
                     }
                     SpeechRecognizer.ERROR_NETWORK,
@@ -137,20 +144,20 @@ class VoiceDictationManager(
                         consecutiveErrors++
                         if (consecutiveErrors >= 3) {
                             isActive = false
-                            listener.onErrorMessage("網絡連線中斷，請檢查連線後再試", fatal = true)
+                            listener.onErrorMessage("網絡中斷，請再試", fatal = true)
                             listener.onListeningStateChanged(false, currentLanguageTag)
                         } else {
-                            scheduleRestart(600L)
+                            scheduleRestart(550L)
                         }
                     }
                     else -> {
                         consecutiveErrors++
                         if (consecutiveErrors >= 3) {
                             isActive = false
-                            listener.onErrorMessage("語音服務暫時無法使用 (代碼 $error)", fatal = true)
+                            listener.onErrorMessage("語音暫時未能連線 ($error)", fatal = true)
                             listener.onListeningStateChanged(false, currentLanguageTag)
                         } else {
-                            recreateAndRestart(350L)
+                            recreateAndRestart(320L)
                         }
                     }
                 }
@@ -163,8 +170,11 @@ class VoiceDictationManager(
                     listener.onFinalResult(best)
                 }
                 consecutiveErrors = 0
-                if (isActive) {
-                    scheduleRestart(160L)
+                if (autoStopOnPause) {
+                    isActive = false
+                    listener.onListeningStateChanged(false, currentLanguageTag)
+                } else if (isActive) {
+                    scheduleRestart(140L)
                 }
             }
 
@@ -186,7 +196,7 @@ class VoiceDictationManager(
         if (!isActive) return
         val sr = ensureRecognizer() ?: run {
             isActive = false
-            listener.onErrorMessage("無法啟動語音辨識引擎", fatal = true)
+            listener.onErrorMessage("無法啟動 Google 語音引擎", fatal = true)
             listener.onListeningStateChanged(false, currentLanguageTag)
             return
         }
@@ -198,14 +208,20 @@ class VoiceDictationManager(
             putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 3500L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
+            putExtra(
+                RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,
+                if (autoStopOnPause) 2200L else 3800L
+            )
+            putExtra(
+                RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,
+                if (autoStopOnPause) 1500L else 2600L
+            )
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
         }
         try {
             sr.startListening(intent)
         } catch (_: Exception) {
-            recreateAndRestart(300L)
+            recreateAndRestart(280L)
         }
     }
 
@@ -226,7 +242,6 @@ class VoiceDictationManager(
     private fun findGoogleRecognitionService(): ComponentName? {
         val intent = Intent("android.speech.RecognitionService")
         val services = context.packageManager.queryIntentServices(intent, 0)
-        // Prefer Google TTS / Google Quick Search Box speech service for best Cantonese accuracy
         val preferredPackages = listOf(
             "com.google.android.tts",
             "com.google.android.googlequicksearchbox",
@@ -244,5 +259,18 @@ class VoiceDictationManager(
     companion object {
         const val LANG_CANTONESE = "yue-Hant-HK"
         const val LANG_ENGLISH = "en-US"
+        const val LANG_MANDARIN = "cmn-Hant-TW"
+
+        fun shortBadge(tag: String): String = when (tag) {
+            LANG_ENGLISH -> "EN"
+            LANG_MANDARIN -> "國"
+            else -> "粵"
+        }
+
+        fun nextLanguage(tag: String): String = when (tag) {
+            LANG_CANTONESE -> LANG_ENGLISH
+            LANG_ENGLISH -> LANG_MANDARIN
+            else -> LANG_CANTONESE
+        }
     }
 }

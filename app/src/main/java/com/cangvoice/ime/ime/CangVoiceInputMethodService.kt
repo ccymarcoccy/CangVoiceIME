@@ -41,17 +41,10 @@ import com.cangvoice.ime.model.ToolbarConfigLogic
 import com.cangvoice.ime.ui.SettingsActivity
 import com.cangvoice.ime.voice.SpokenPunctuationConverter
 import com.cangvoice.ime.voice.VoiceDictationManager
+import com.cangvoice.ime.voice.VoiceTextFormatter
 
 /**
- * 倉語輸入法 v1.5.0
- * - 1:1 Gboard Cangjie reference layout (7-slot evenly spaced reorderable toolbar,
- *   full-size pure-white 1–0 number row, lowercase English hints, outlined Shift/Backspace,
- *   ?123 | 😊/, | pure-white swipe spacebar | 。 | ↵)
- * - Continuous Cangjie multi-character stream segmentation (type up to 30 letters continuously
- *   without pressing Space between characters, e.g. `onfvnd` -> `你好`, `hdaetcu` -> `香港`)
- * - Spacebar short-swipe left/right cycles: 倉頡 <-> 英文 <-> 數字; long-press drag moves cursor
- * - Continuous Google SpeechRecognizer dictation with real-time spoken punctuation & undo
- * - Gboard-style auto-sync Clipboard + live height/font/width/bottom-lift controls
+ * 倉語輸入法 v1.6.0 — Full Gboard Voice Typing + 1:1 Gboard Cangjie Layout
  */
 class CangVoiceInputMethodService : InputMethodService(),
     SharedPreferences.OnSharedPreferenceChangeListener {
@@ -89,6 +82,14 @@ class CangVoiceInputMethodService : InputMethodService(),
     private var btnUndoInToolbar: ImageButton? = null
     private var btnQuickPaste: TextView? = null
 
+    // Gboard inline voice bar views
+    private var voiceToolbarStrip: LinearLayout? = null
+    private var voiceWaveBars: List<View> = emptyList()
+    private var tvVoiceInlineStatus: TextView? = null
+    private var btnVoiceInlineRevert: TextView? = null
+    private var btnVoiceInlineLang: TextView? = null
+    private var btnVoiceInlineStop: ImageButton? = null
+
     private var btnMode123: TextView? = null
     private var btnEmojiComma: LinearLayout? = null
     private var ivEmojiCommaIcon: ImageView? = null
@@ -110,6 +111,7 @@ class CangVoiceInputMethodService : InputMethodService(),
     private var shiftState: Int = 0 // 0=lower, 1=shift, 2=caps
     private var isPasswordOrRestrictedField: Boolean = false
     private var currentVoiceLang: String = VoiceDictationManager.LANG_CANTONESE
+    private var hasStreamingVoiceText: Boolean = false
 
     private val cangjieBuffer = StringBuilder()
     private val englishBuffer = StringBuilder()
@@ -151,10 +153,20 @@ class CangVoiceInputMethodService : InputMethodService(),
 
             override fun onPartialResult(text: String) {
                 val preview = punctConverter.convert(text)
-                val p = activePalette()
-                voicePartialPreview?.apply {
-                    setTextColor(p.keyText)
-                    this.text = if (preview.convertedText.isNotEmpty()) preview.convertedText else text
+                val rawOut = if (preview.convertedText.isNotEmpty()) preview.convertedText else text
+                val before = if (hasStreamingVoiceText) "" else currentInputConnection?.getTextBeforeCursor(6, 0)?.toString().orEmpty()
+                val formatted = VoiceTextFormatter.formatForInsertion(
+                    textBeforeCursor = before,
+                    dictatedText = rawOut,
+                    isEnglishMode = currentVoiceLang == VoiceDictationManager.LANG_ENGLISH
+                )
+                if (prefs.voiceLiveStreaming && formatted.isNotEmpty()) {
+                    currentInputConnection?.setComposingText(formatted, 1)
+                    hasStreamingVoiceText = true
+                }
+                tvVoiceInlineStatus?.apply {
+                    setTextColor(activePalette().keyText)
+                    this.text = if (formatted.isNotEmpty()) formatted else "聽寫中…"
                 }
             }
 
@@ -163,18 +175,20 @@ class CangVoiceInputMethodService : InputMethodService(),
             }
 
             override fun onRmsChanged(rmsdB: Float) {
-                val pct = ((rmsdB + 2f) * 8f).toInt().coerceIn(8, 100)
-                voiceLevelBar?.progress = pct
+                updateWaveformBars(rmsdB)
             }
 
             override fun onErrorMessage(message: String, fatal: Boolean) {
-                val p = activePalette()
-                voicePartialPreview?.apply {
-                    setTextColor(p.voiceActive)
+                tvVoiceInlineStatus?.apply {
+                    setTextColor(activePalette().voiceActive)
                     this.text = message
                 }
-                Toast.makeText(this@CangVoiceInputMethodService, message, Toast.LENGTH_SHORT).show()
-                if (fatal) updateVoiceUiState(false, currentVoiceLang)
+                if (fatal) {
+                    finishStreamingVoiceIfNeeded()
+                    mainHandler.postDelayed({
+                        if (!voiceManager.isListening()) updateVoiceUiState(false, currentVoiceLang)
+                    }, 1800L)
+                }
             }
         })
     }
@@ -198,6 +212,34 @@ class CangVoiceInputMethodService : InputMethodService(),
         quickActionsBar = view.findViewById(R.id.quickActionsBar)
         toolbarIconsContainer = view.findViewById(R.id.toolbarIconsContainer)
         btnQuickPaste = view.findViewById(R.id.btnQuickPaste)
+
+        voiceToolbarStrip = view.findViewById(R.id.voiceToolbarStrip)
+        voiceWaveBars = listOf(
+            view.findViewById(R.id.voiceWave1),
+            view.findViewById(R.id.voiceWave2),
+            view.findViewById(R.id.voiceWave3),
+            view.findViewById(R.id.voiceWave4)
+        )
+        tvVoiceInlineStatus = view.findViewById(R.id.tvVoiceInlineStatus)
+        btnVoiceInlineRevert = view.findViewById(R.id.btnVoiceInlineRevert)
+        btnVoiceInlineLang = view.findViewById(R.id.btnVoiceInlineLang)
+        btnVoiceInlineStop = view.findViewById(R.id.btnVoiceInlineStop)
+
+        btnVoiceInlineRevert?.setOnClickListener { revertLastVoicePunctuation() }
+        btnVoiceInlineLang?.setOnClickListener {
+            vibrate(false)
+            finishStreamingVoiceIfNeeded()
+            currentVoiceLang = VoiceDictationManager.nextLanguage(currentVoiceLang)
+            btnVoiceInlineLang?.text = VoiceDictationManager.shortBadge(currentVoiceLang)
+            if (voiceManager.isListening()) {
+                voiceManager.stop()
+                voiceManager.start(currentVoiceLang, prefs.voiceAutoStopOnPause)
+            }
+        }
+        btnVoiceInlineStop?.setOnClickListener {
+            vibrate(false)
+            stopVoiceAndShowKeyboard()
+        }
 
         btnMode123 = view.findViewById(R.id.btnMode123)
         btnEmojiComma = view.findViewById(R.id.btnEmojiComma)
@@ -804,58 +846,110 @@ class CangVoiceInputMethodService : InputMethodService(),
 
     // ---- Voice dictation & spoken punctuation ----
 
+    private fun resolveInitialVoiceLanguage(): String {
+        val pref = prefs.voiceDefaultLang
+        return if (pref == "auto") {
+            if (currentMode == InputMode.ENGLISH) {
+                VoiceDictationManager.LANG_ENGLISH
+            } else {
+                VoiceDictationManager.LANG_CANTONESE
+            }
+        } else {
+            pref
+        }
+    }
+
     private fun toggleVoiceDictation() {
         commitAllComposing()
         if (voiceManager.isListening()) {
             stopVoiceAndShowKeyboard()
         } else {
-            currentVoiceLang = if (currentMode == InputMode.ENGLISH) {
-                VoiceDictationManager.LANG_ENGLISH
-            } else {
-                VoiceDictationManager.LANG_CANTONESE
-            }
+            currentVoiceLang = resolveInitialVoiceLanguage()
             lastDictatedSegmentLen = 0
-            hideAllPanels()
-            voiceOverlay?.visibility = View.VISIBLE
-            voicePartialPreview?.apply {
-                setTextColor(activePalette().subText)
-                text = if (currentVoiceLang == VoiceDictationManager.LANG_CANTONESE) {
-                    "直接講「逗號」「句號」「問號」「換行」會自動轉成符號"
-                } else {
-                    "Say \"comma\", \"period\", \"question mark\", or \"new line\""
+            hasStreamingVoiceText = false
+            // Keep keyboard visible underneath so user can hit Backspace / Enter / punctuation live!
+            showKeyboardArea()
+            quickActionsBar?.visibility = View.GONE
+            candidateScroll?.visibility = View.GONE
+            composingBadge?.visibility = View.GONE
+            voiceToolbarStrip?.visibility = View.VISIBLE
+            btnVoiceInlineLang?.text = VoiceDictationManager.shortBadge(currentVoiceLang)
+            btnVoiceInlineRevert?.visibility = if (lastVoiceRaw != null) View.VISIBLE else View.GONE
+            tvVoiceInlineStatus?.apply {
+                setTextColor(activePalette().keyText)
+                text = when (currentVoiceLang) {
+                    VoiceDictationManager.LANG_ENGLISH -> "Speak now…"
+                    VoiceDictationManager.LANG_MANDARIN -> "請說話…"
+                    else -> "講嘢中…"
                 }
             }
-            voiceManager.start(currentVoiceLang)
+            voiceManager.start(currentVoiceLang, prefs.voiceAutoStopOnPause)
         }
     }
 
     private fun stopVoiceAndShowKeyboard() {
+        finishStreamingVoiceIfNeeded()
         voiceManager.stop()
-        showKeyboardArea()
+        voiceToolbarStrip?.visibility = View.GONE
+        quickActionsBar?.visibility = View.VISIBLE
+    }
+
+    private fun finishStreamingVoiceIfNeeded() {
+        if (hasStreamingVoiceText) {
+            currentInputConnection?.finishComposingText()
+            hasStreamingVoiceText = false
+        }
+    }
+
+    private fun updateWaveformBars(rmsdB: Float) {
+        val d = resources.displayMetrics.density
+        val norm = ((rmsdB + 2f) / 10f).coerceIn(0.1f, 1f)
+        val multipliers = listOf(0.55f, 1.0f, 0.8f, 0.45f)
+        voiceWaveBars.forEachIndexed { idx, v ->
+            val hDp = (5f + 17f * norm * multipliers[idx]).coerceIn(4f, 22f)
+            v.layoutParams = v.layoutParams?.apply {
+                height = (hDp * d).toInt()
+            }
+            v.requestLayout()
+        }
     }
 
     private fun updateVoiceUiState(listening: Boolean, languageTag: String) {
         val p = activePalette()
         btnMicInToolbar?.setColorFilter(if (listening) p.voiceActive else p.iconTint)
-        voiceStatusText?.text = if (listening) {
-            if (languageTag == VoiceDictationManager.LANG_CANTONESE) {
-                getString(R.string.voice_listening_hk)
-            } else {
-                getString(R.string.voice_listening_en)
+        btnVoiceInlineLang?.text = VoiceDictationManager.shortBadge(languageTag)
+
+        if (listening) {
+            quickActionsBar?.visibility = View.GONE
+            candidateScroll?.visibility = View.GONE
+            composingBadge?.visibility = View.GONE
+            voiceToolbarStrip?.visibility = View.VISIBLE
+            tvVoiceInlineStatus?.apply {
+                setTextColor(p.keyText)
+                text = when (languageTag) {
+                    VoiceDictationManager.LANG_ENGLISH -> "Speak now…"
+                    VoiceDictationManager.LANG_MANDARIN -> "請說話…"
+                    else -> "講嘢中…"
+                }
             }
         } else {
-            "語音已暫停"
-        }
-        btnVoiceLangToggle?.text = if (languageTag == VoiceDictationManager.LANG_CANTONESE) {
-            "粵語 ⇄ EN"
-        } else {
-            "EN ⇄ 粵語"
+            finishStreamingVoiceIfNeeded()
+            voiceToolbarStrip?.visibility = View.GONE
+            if (cangjieBuffer.isEmpty() && englishBuffer.isEmpty()) {
+                quickActionsBar?.visibility = View.VISIBLE
+            }
         }
     }
 
     private fun handleFinalVoiceResult(rawText: String) {
         val ic = currentInputConnection ?: return
         val res = punctConverter.convert(rawText)
+
+        // If live streaming wrote partial text into composing span, clear it cleanly before committing final result
+        if (hasStreamingVoiceText) {
+            ic.setComposingText("", 1)
+            hasStreamingVoiceText = false
+        }
 
         for (cmd in res.commands) {
             when (cmd) {
@@ -872,20 +966,28 @@ class CangVoiceInputMethodService : InputMethodService(),
             }
         }
 
-        if (res.convertedText.isNotEmpty()) {
-            ic.commitText(res.convertedText, 1)
-            lastDictatedSegmentLen += res.convertedText.length
-        }
+        val before = ic.getTextBeforeCursor(6, 0)?.toString().orEmpty()
+        val formatted = if (res.convertedText.isNotEmpty()) {
+            VoiceTextFormatter.formatForInsertion(
+                textBeforeCursor = before,
+                dictatedText = res.convertedText,
+                isEnglishMode = currentVoiceLang == VoiceDictationManager.LANG_ENGLISH
+            )
+        } else ""
 
-        voicePartialPreview?.apply {
-            setTextColor(activePalette().keyText)
-            text = if (res.convertedText.isNotEmpty()) res.convertedText else rawText
+        if (formatted.isNotEmpty()) {
+            ic.commitText(formatted, 1)
+            lastDictatedSegmentLen += formatted.length
+            tvVoiceInlineStatus?.apply {
+                setTextColor(activePalette().keyText)
+                text = formatted.trim()
+            }
         }
 
         if (res.wasConverted && res.convertedText != res.rawText) {
             lastVoiceRaw = res.rawText
-            lastVoiceCommitted = res.convertedText
-            btnVoiceRevertOverlay?.visibility = View.VISIBLE
+            lastVoiceCommitted = formatted
+            btnVoiceInlineRevert?.visibility = View.VISIBLE
             updateUndoBadgeState()
         } else {
             clearRevertState()
@@ -919,6 +1021,7 @@ class CangVoiceInputMethodService : InputMethodService(),
         lastVoiceRaw = null
         lastVoiceCommitted = null
         btnVoiceRevertOverlay?.visibility = View.INVISIBLE
+        btnVoiceInlineRevert?.visibility = View.GONE
         updateUndoBadgeState()
     }
 
@@ -1182,6 +1285,19 @@ class CangVoiceInputMethodService : InputMethodService(),
 
         voiceStatusText?.setTextColor(p.keyText)
         voicePartialPreview?.setTextColor(p.subText)
+
+        // Theme Gboard inline voice bar
+        voiceWaveBars.forEach { bar ->
+            applyColorRoundedBg(bar, p.pillText, 3f)
+        }
+        applyColorRoundedBg(btnVoiceInlineRevert, p.chipBg, 14f)
+        btnVoiceInlineRevert?.setTextColor(p.chipText)
+        applyColorRoundedBg(btnVoiceInlineLang, p.pillBg, 14f)
+        btnVoiceInlineLang?.setTextColor(p.pillText)
+        btnVoiceInlineStop?.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(p.voiceActive)
+        }
         rebuildToolbarIcons()
     }
 

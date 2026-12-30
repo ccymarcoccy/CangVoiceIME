@@ -92,6 +92,111 @@
                     android:textStyle="bold"
                     android:visibility="gone" />
             </LinearLayout>
+
+            <!-- Gboard-style inline Voice Typing bar (replaces toolbar while keyboard stays usable below!) -->
+            <LinearLayout
+                android:id="@+id/voiceToolbarStrip"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="6dp"
+                android:paddingEnd="4dp"
+                android:visibility="gone">
+
+                <!-- Live 4-bar equalizer dancing with voice RMS -->
+                <LinearLayout
+                    android:id="@+id/voiceWaveGroup"
+                    android:layout_width="wrap_content"
+                    android:layout_height="24dp"
+                    android:layout_marginEnd="10dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <View
+                        android:id="@+id/voiceWave1"
+                        android:layout_width="3.5dp"
+                        android:layout_height="8dp"
+                        android:layout_marginEnd="2.5dp"
+                        android:background="@color/kb_space_pill_text" />
+
+                    <View
+                        android:id="@+id/voiceWave2"
+                        android:layout_width="3.5dp"
+                        android:layout_height="14dp"
+                        android:layout_marginEnd="2.5dp"
+                        android:background="@color/kb_space_pill_text" />
+
+                    <View
+                        android:id="@+id/voiceWave3"
+                        android:layout_width="3.5dp"
+                        android:layout_height="10dp"
+                        android:layout_marginEnd="2.5dp"
+                        android:background="@color/kb_space_pill_text" />
+
+                    <View
+                        android:id="@+id/voiceWave4"
+                        android:layout_width="3.5dp"
+                        android:layout_height="6dp"
+                        android:background="@color/kb_space_pill_text" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvVoiceInlineStatus"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:singleLine="true"
+                    android:text="講嘢中…"
+                    android:textColor="@color/kb_key_text"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+
+                <!-- One-tap revert punctuation pill -->
+                <TextView
+                    android:id="@+id/btnVoiceInlineRevert"
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
+                    android:layout_marginEnd="6dp"
+                    android:background="@color/kb_chip_bg"
+                    android:gravity="center"
+                    android:paddingStart="9dp"
+                    android:paddingEnd="9dp"
+                    android:text="還原"
+                    android:textColor="@color/kb_chip_text"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
+                <!-- Language pill: 粵 / EN / 國 -->
+                <TextView
+                    android:id="@+id/btnVoiceInlineLang"
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
+                    android:layout_marginEnd="8dp"
+                    android:background="@color/kb_space_pill"
+                    android:gravity="center"
+                    android:minWidth="38dp"
+                    android:paddingStart="9dp"
+                    android:paddingEnd="9dp"
+                    android:text="粵"
+                    android:textColor="@color/kb_space_pill_text"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <!-- Active Mic / Stop circle button -->
+                <ImageButton
+                    android:id="@+id/btnVoiceInlineStop"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:contentDescription="停止語音輸入"
+                    android:padding="8dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_mic"
+                    android:tint="#FFFFFF" />
+            </LinearLayout>
         </LinearLayout>
 
         <!-- Main swappable body area (Keyboard / Voice / Emoji / Clipboard / Resize) -->

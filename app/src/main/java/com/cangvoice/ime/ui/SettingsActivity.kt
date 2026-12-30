@@ -103,6 +103,17 @@ class SettingsActivity : AppCompatActivity() {
             prefs.clipboardAutoExpire = isChecked
         }
 
+        // Gboard-style voice input controls
+        binding.rowVoiceDefaultLang.setOnClickListener { showVoiceDefaultLangDialog() }
+        binding.swVoiceLiveStream.isChecked = prefs.voiceLiveStreaming
+        binding.swVoiceLiveStream.setOnCheckedChangeListener { _, isChecked ->
+            prefs.voiceLiveStreaming = isChecked
+        }
+        binding.swVoiceAutoStop.isChecked = prefs.voiceAutoStopOnPause
+        binding.swVoiceAutoStop.setOnCheckedChangeListener { _, isChecked ->
+            prefs.voiceAutoStopOnPause = isChecked
+        }
+
         // Sizing & haptic sliders
         syncSizingViews()
         binding.btnResetSizing.setOnClickListener {
@@ -200,6 +211,33 @@ class SettingsActivity : AppCompatActivity() {
         val rules = prefs.getPunctuationRules()
         val activeCount = rules.count { it.enabled }
         binding.tvRulesSummary.text = "目前啟用 $activeCount / ${rules.size} 條規則（點擊編輯／即時測試）"
+
+        binding.tvVoiceLangSummary.text = when (prefs.voiceDefaultLang) {
+            "yue-Hant-HK" -> "固定廣東話（yue-Hant-HK）"
+            "en-US" -> "固定英文（en-US）"
+            "cmn-Hant-TW" -> "固定國語（繁體）"
+            else -> "跟隨模式（倉頡＝粵語 / EN＝英文）"
+        }
+    }
+
+    private fun showVoiceDefaultLangDialog() {
+        val values = arrayOf("auto", "yue-Hant-HK", "en-US", "cmn-Hant-TW")
+        val labels = arrayOf(
+            "跟隨模式（倉頡＝粵語 / EN＝英文）",
+            "固定廣東話（yue-Hant-HK）",
+            "固定英文（en-US）",
+            "固定國語（繁體）"
+        )
+        val checked = values.indexOf(prefs.voiceDefaultLang).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("預設語音語言")
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                prefs.voiceDefaultLang = values[which]
+                refreshSummaries()
+                dialog.dismiss()
+            }
+            .setNegativeButton("取消", null)
+            .show()
     }
 
     private fun showCangjieVersionDialog() {
