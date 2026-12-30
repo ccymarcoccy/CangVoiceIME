@@ -19,10 +19,12 @@
             android:layout_width="match_parent"
             android:layout_height="48dp"
             android:background="@color/kb_toolbar_bg"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="4dp"
-            android:paddingEnd="4dp">
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp">
 
             <!-- Cangjie composing code badge -->
             <TextView
@@ -57,12 +59,14 @@
                     android:orientation="horizontal" />
             </HorizontalScrollView>
 
-            <!-- Dynamic user-ordered 7-slot toolbar -->
+            <!-- Dynamic user-ordered toolbar (long-press any icon & drag left/right!) -->
             <LinearLayout
                 android:id="@+id/quickActionsBar"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
+                android:clipChildren="false"
+                android:clipToPadding="false"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -71,6 +75,8 @@
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
                     android:gravity="center_vertical"
                     android:orientation="horizontal" />
 
@@ -83,12 +89,12 @@
                     android:background="@color/kb_space_pill"
                     android:ellipsize="end"
                     android:gravity="center"
-                    android:maxWidth="136dp"
-                    android:paddingStart="10dp"
-                    android:paddingEnd="10dp"
+                    android:maxWidth="104dp"
+                    android:paddingStart="9dp"
+                    android:paddingEnd="9dp"
                     android:singleLine="true"
                     android:textColor="@color/kb_space_pill_text"
-                    android:textSize="12sp"
+                    android:textSize="11.5sp"
                     android:textStyle="bold"
                     android:visibility="gone" />
             </LinearLayout>

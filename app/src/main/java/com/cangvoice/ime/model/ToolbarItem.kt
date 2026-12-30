@@ -26,7 +26,7 @@ object ToolbarConfigLogic {
     private const val LEGACY_STICKERS = "stickers"
 
     private val LABEL_MAP = mapOf(
-        ID_MENU to "四格選單（設定）",
+        ID_MENU to "設定（齒輪）",
         ID_RESIZE to "調校大細高低",
         ID_MIC to "語音聽寫",
         ID_TRANSLATE to "翻譯",

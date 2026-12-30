@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -13,9 +14,10 @@ import android.speech.SpeechRecognizer
 
 /**
  * Gboard-grade Google SpeechRecognizer wrapper supporting:
- * - Cantonese (yue-Hant-HK), English (en-US), and Traditional Mandarin (cmn-Hant-TW)
+ * - Bilingual code-switching across Cantonese (yue-Hant-HK), English (en-US), and Mandarin (cmn-Hant-TW)
+ * - Android 14+ official ENABLE_LANGUAGE_DETECTION & LANGUAGE_SWITCH_QUICK_RESPONSE
+ * - Legacy EXTRA_ADDITIONAL_LANGUAGES hint for Android 13 and older
  * - Continuous dictation (auto-restarts across pauses) OR Gboard-style auto-stop on silence
- * - Live streaming partial results & RMS level updates for header waveform bars
  */
 class VoiceDictationManager(
     private val context: Context,
@@ -27,6 +29,7 @@ class VoiceDictationManager(
         fun onFinalResult(text: String)
         fun onRmsChanged(rmsdB: Float)
         fun onErrorMessage(message: String, fatal: Boolean)
+        fun onDetectedLanguageChanged(languageTag: String) {}
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -186,6 +189,15 @@ class VoiceDictationManager(
                 }
             }
 
+            override fun onLanguageDetection(results: Bundle) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    val detected = results.getString(SpeechRecognizer.DETECTED_LANGUAGE)
+                    if (!detected.isNullOrBlank()) {
+                        listener.onDetectedLanguageChanged(detected)
+                    }
+                }
+            }
+
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
         recognizer = created
@@ -201,13 +213,36 @@ class VoiceDictationManager(
             return
         }
 
+        val allowedLangs = allowedLanguagesFor(currentLanguageTag)
+        val secondaryLangs = allowedLangs.drop(1).toTypedArray()
+
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, currentLanguageTag)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, currentLanguageTag)
             putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
+            // Use cloud multilingual model whenever online so Cantonese/English code-switching works cleanly
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+            // Legacy multilingual hint respected by older Google Speech Services (API <= 33)
+            putExtra("android.speech.extra.EXTRA_ADDITIONAL_LANGUAGES", secondaryLangs)
+            // Official Android 14+ (API 34+) automatic language detection & quick switching
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
+                putStringArrayListExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES,
+                    ArrayList(allowedLangs)
+                )
+                putExtra(
+                    RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH,
+                    RecognizerIntent.LANGUAGE_SWITCH_QUICK_RESPONSE
+                )
+                putStringArrayListExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES,
+                    ArrayList(allowedLangs)
+                )
+            }
             putExtra(
                 RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,
                 if (autoStopOnPause) 2200L else 3800L
@@ -261,10 +296,23 @@ class VoiceDictationManager(
         const val LANG_ENGLISH = "en-US"
         const val LANG_MANDARIN = "cmn-Hant-TW"
 
-        fun shortBadge(tag: String): String = when (tag) {
-            LANG_ENGLISH -> "EN"
-            LANG_MANDARIN -> "國"
-            else -> "粵"
+        /**
+         * Always lists the active primary mode FIRST, followed by the remaining
+         * Cantonese / English / Mandarin tags so mixed-language speech (粵英夾雜
+         * or speaking Chinese while in English mode) is accurately recognized.
+         */
+        fun allowedLanguagesFor(primaryTag: String): List<String> {
+            val base = listOf(LANG_CANTONESE, LANG_ENGLISH, LANG_MANDARIN)
+            return buildList {
+                add(if (primaryTag in base) primaryTag else LANG_CANTONESE)
+                base.forEach { if (it !in this) add(it) }
+            }
+        }
+
+        fun shortBadge(tag: String): String = when {
+            tag.startsWith("en", ignoreCase = true) -> "EN/粵"
+            tag.startsWith("cmn", ignoreCase = true) || tag.startsWith("zh-TW", ignoreCase = true) -> "國/EN"
+            else -> "粵/EN"
         }
 
         fun nextLanguage(tag: String): String = when (tag) {

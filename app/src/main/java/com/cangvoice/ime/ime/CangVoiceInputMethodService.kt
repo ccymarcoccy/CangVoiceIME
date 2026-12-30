@@ -48,8 +48,8 @@ import com.cangvoice.ime.voice.VoiceDictationManager
 import com.cangvoice.ime.voice.VoiceTextFormatter
 
 /**
- * 倉語輸入 v1.7.0 — Gboard Resize, Inline Translate, Drag-to-Reorder Toolbar,
- * Smart Enter Send/Newline, Upgraded Emoji Picker & Single-Line Picker Name
+ * 倉語輸入 v1.7.1 — Smooth Translation-Only Toolbar Drag, Gear Settings Icon,
+ * Bilingual Cantonese/English Voice Code-Switching & Gboard Experience
  */
 class CangVoiceInputMethodService : InputMethodService(),
     SharedPreferences.OnSharedPreferenceChangeListener {
@@ -198,6 +198,10 @@ class CangVoiceInputMethodService : InputMethodService(),
 
             override fun onRmsChanged(rmsdB: Float) {
                 updateWaveformBars(rmsdB)
+            }
+
+            override fun onDetectedLanguageChanged(languageTag: String) {
+                btnVoiceInlineLang?.text = VoiceDictationManager.shortBadge(languageTag)
             }
 
             override fun onErrorMessage(message: String, fatal: Boolean) {
@@ -1414,14 +1418,22 @@ class CangVoiceInputMethodService : InputMethodService(),
 
         val p = activePalette()
         val d = resources.displayMetrics.density
-        val padPx = (8 * d).toInt()
         val fullItems = prefs.getToolbarItems().toMutableList()
         val visibleItems = fullItems.filter { it.visible }
+        val padPx = if (visibleItems.size >= 8) (7 * d).toInt() else (8 * d).toInt()
+        val btnSize = if (visibleItems.size >= 8) (34 * d).toInt() else (36 * d).toInt()
         val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
 
-        for (item in visibleItems) {
+        // Shared drag state across all toolbar slots (NO removeViewAt/addView during drag!)
+        val visualOrder = visibleItems.map { it.id }.toMutableList()
+        val slotById = mutableMapOf<String, FrameLayout>()
+        val originalIndexById = mutableMapOf<String, Int>()
+        val baseLeftById = mutableMapOf<String, Float>()
+        var isAnyDragging = false
+
+        for ((origIdx, item) in visibleItems.withIndex()) {
             val iconRes = when (item.id) {
-                ToolbarConfigLogic.ID_MENU -> R.drawable.ic_grid
+                ToolbarConfigLogic.ID_MENU -> R.drawable.ic_settings
                 ToolbarConfigLogic.ID_RESIZE -> R.drawable.ic_resize
                 ToolbarConfigLogic.ID_MIC -> R.drawable.ic_mic
                 ToolbarConfigLogic.ID_TRANSLATE -> R.drawable.ic_translate
@@ -1432,12 +1444,17 @@ class CangVoiceInputMethodService : InputMethodService(),
                 else -> continue
             }
 
+            originalIndexById[item.id] = origIdx
+
             val slot = FrameLayout(this).apply {
                 tag = item.id
+                clipChildren = false
+                clipToPadding = false
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
             }
+            slotById[item.id] = slot
+
             val isUndo = item.id == ToolbarConfigLogic.ID_UNDO
-            val btnSize = (36 * d).toInt()
             val btn = ImageButton(this).apply {
                 setImageResource(iconRes)
                 setColorFilter(p.iconTint)
@@ -1475,18 +1492,34 @@ class CangVoiceInputMethodService : InputMethodService(),
                 }
             }
 
-            // Long-press any toolbar button & drag left/right to reorder live!
+            // Smooth Gboard-style long-press + drag reorder using ONLY translationX
+            // (never detaches views mid-gesture so Android never fires spurious ACTION_CANCEL!)
             var downRawX = 0f
             var downRawY = 0f
-            var dragAnchorRawX = 0f
             var isDragging = false
             var movedBeyondSlop = false
+            var startOrderChanged = false
+            var slotWidthPx = 1f
+            var startSlotLeft = 0f
+
             val longPressRunnable = Runnable {
+                if (isAnyDragging || visualOrder.size <= 1) return@Runnable
                 isDragging = true
-                dragAnchorRawX = downRawX
+                isAnyDragging = true
+                startOrderChanged = false
                 vibrate(true)
+
+                // Capture exact layout geometry at drag start
+                slotWidthPx = slot.width.coerceAtLeast(1).toFloat()
+                startSlotLeft = slot.left.toFloat()
+                baseLeftById.clear()
+                visualOrder.forEach { id ->
+                    slotById[id]?.let { s -> baseLeftById[id] = s.left.toFloat() }
+                }
+
+                slot.translationZ = 12f * d
                 slot.bringToFront()
-                btn.animate().scaleX(1.22f).scaleY(1.22f).alpha(0.92f).setDuration(90).start()
+                btn.animate().scaleX(1.24f).scaleY(1.24f).alpha(0.95f).setDuration(90).start()
                 btn.elevation = 8f * d
                 btn.background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
@@ -1502,7 +1535,7 @@ class CangVoiceInputMethodService : InputMethodService(),
                         downRawY = event.rawY
                         isDragging = false
                         movedBeyondSlop = false
-                        mainHandler.postDelayed(longPressRunnable, 360L)
+                        mainHandler.postDelayed(longPressRunnable, 320L)
                         true
                     }
                     MotionEvent.ACTION_MOVE -> {
@@ -1515,54 +1548,59 @@ class CangVoiceInputMethodService : InputMethodService(),
                             }
                             true
                         } else {
-                            val dx = event.rawX - dragAnchorRawX
-                            slot.translationX = dx
-                            val slotW = slot.width.coerceAtLeast((36 * d).toInt()).toFloat()
-                            val curIdx = container.indexOfChild(slot)
-                            val threshold = slotW * 0.55f
-                            if (dx > threshold && curIdx in 0 until container.childCount - 1) {
-                                val neighbor = container.getChildAt(curIdx + 1)
-                                val neighborId = neighbor.tag as? String ?: return@setOnTouchListener true
-                                swapToolbarOrderInMemory(fullItems, item.id, neighborId)
-                                container.removeViewAt(curIdx)
-                                container.addView(slot, curIdx + 1)
-                                dragAnchorRawX += slotW
-                                slot.translationX = event.rawX - dragAnchorRawX
+                            val rawDx = event.rawX - downRawX
+                            val minLeft = 0f
+                            val maxLeft = (container.width - slotWidthPx).coerceAtLeast(0f)
+                            val clampedLeft = (startSlotLeft + rawDx).coerceIn(minLeft, maxLeft)
+                            slot.translationX = clampedLeft - startSlotLeft
+
+                            val centerX = clampedLeft + slotWidthPx / 2f
+                            val targetIdx = (centerX / slotWidthPx).toInt()
+                                .coerceIn(0, visualOrder.lastIndex)
+                            val curIdx = visualOrder.indexOf(item.id)
+
+                            if (curIdx >= 0 && targetIdx != curIdx) {
+                                visualOrder.removeAt(curIdx)
+                                visualOrder.add(targetIdx, item.id)
+                                startOrderChanged = true
                                 vibrate(false)
-                            } else if (dx < -threshold && curIdx > 0) {
-                                val neighbor = container.getChildAt(curIdx - 1)
-                                val neighborId = neighbor.tag as? String ?: return@setOnTouchListener true
-                                swapToolbarOrderInMemory(fullItems, item.id, neighborId)
-                                container.removeViewAt(curIdx)
-                                container.addView(slot, curIdx - 1)
-                                dragAnchorRawX -= slotW
-                                slot.translationX = event.rawX - dragAnchorRawX
-                                vibrate(false)
+
+                                // Smoothly slide every other slot to its new home
+                                visualOrder.forEachIndexed { posIdx, id ->
+                                    if (id != item.id) {
+                                        val otherSlot = slotById[id] ?: return@forEachIndexed
+                                        val origLeft = baseLeftById[id] ?: otherSlot.left.toFloat()
+                                        val targetLeft = posIdx * slotWidthPx
+                                        otherSlot.animate()
+                                            .translationX(targetLeft - origLeft)
+                                            .setDuration(120)
+                                            .start()
+                                    }
+                                }
                             }
                             true
                         }
                     }
-                    MotionEvent.ACTION_UP -> {
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                         mainHandler.removeCallbacks(longPressRunnable)
                         if (isDragging) {
                             isDragging = false
-                            slot.translationX = 0f
+                            isAnyDragging = false
                             container.requestDisallowInterceptTouchEvent(false)
-                            prefs.saveToolbarItems(fullItems)
-                            mainHandler.post { rebuildToolbarIcons() }
-                        } else if (!movedBeyondSlop) {
+                            if (startOrderChanged) {
+                                val hiddenItems = fullItems.filter { !it.visible }
+                                val reorderedVisible = visualOrder.mapNotNull { id ->
+                                    fullItems.firstOrNull { it.id == id }
+                                }
+                                prefs.saveToolbarItems(reorderedVisible + hiddenItems)
+                            } else {
+                                slot.animate().translationX(0f).setDuration(120).start()
+                                slot.translationZ = 0f
+                                btn.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(120).start()
+                                mainHandler.postDelayed({ rebuildToolbarIcons() }, 130L)
+                            }
+                        } else if (event.actionMasked == MotionEvent.ACTION_UP && !movedBeyondSlop) {
                             v.performClick()
-                        }
-                        true
-                    }
-                    MotionEvent.ACTION_CANCEL -> {
-                        mainHandler.removeCallbacks(longPressRunnable)
-                        if (isDragging) {
-                            isDragging = false
-                            slot.translationX = 0f
-                            container.requestDisallowInterceptTouchEvent(false)
-                            prefs.saveToolbarItems(fullItems)
-                            mainHandler.post { rebuildToolbarIcons() }
                         }
                         true
                     }
@@ -1577,20 +1615,6 @@ class CangVoiceInputMethodService : InputMethodService(),
             container.addView(slot)
         }
         updateUndoBadgeState()
-    }
-
-    private fun swapToolbarOrderInMemory(
-        fullItems: MutableList<com.cangvoice.ime.model.ToolbarItemState>,
-        idA: String,
-        idB: String
-    ) {
-        val idxA = fullItems.indexOfFirst { it.id == idA }
-        val idxB = fullItems.indexOfFirst { it.id == idB }
-        if (idxA >= 0 && idxB >= 0 && idxA != idxB) {
-            val tmp = fullItems[idxA]
-            fullItems[idxA] = fullItems[idxB]
-            fullItems[idxB] = tmp
-        }
     }
 
     private fun applyThemePalette() {

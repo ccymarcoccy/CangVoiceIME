@@ -17,6 +17,6 @@
 - **App 內一鍵更新**：預設連接 `https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/version.json`（自動防快取）
 
 ## 安裝與更新
-1. 下載最新 APK：[CangVoiceIME-1.7.0.apk](https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/CangVoiceIME-1.7.0.apk) 並安裝。
+1. 下載最新 APK：[CangVoiceIME-1.7.1.apk](https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/CangVoiceIME-1.7.1.apk) 並安裝。
 2. 開啟「倉語輸入」，依次完成：啟用 → 設為預設 → 允許麥克風權限。
 3. 之後直接喺設定頁撳「檢查更新」即可覆蓋升級（保留全部設定、字頻與剪貼簿釘選）。
