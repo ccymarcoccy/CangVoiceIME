@@ -1,7 +1,7 @@
 {
-  "version": "2.0.1",
-  "versionCode": 17,
-  "apkUrl": "https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/CangVoiceIME-2.0.1.apk",
-  "sizeBytes": 2774284,
-  "notes": "倉語輸入 v2.0.1 修正（Release R8 2.7 MB）：\n• 跟足 Gboard：語音聽寫時文字只直接顯示於 App 文字輸入框，頂部工具列唔再重複顯示講緊嘅字\n• 修正語音聽寫期間左邊工具列圖示同語音列同時出現擠埋一齊嘅問題"
+  "version": "2.0.2",
+  "versionCode": 18,
+  "apkUrl": "https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/CangVoiceIME-2.0.2.apk",
+  "sizeBytes": 2783144,
+  "notes": "倉語輸入 v2.0.2 優化（Release R8 2.7 MB）：\n• 複製文字後唔再於頂部工具列右側長期顯示「貼上：…」氣泡，保持 7 格工具列乾淨均分\n• 剪貼簿面板支援左右滑動手勢即時刪除未釘選項目（已釘選項目自動鎖定保護，刪除後唔會重複彈返出嚟）"
 }
