@@ -10,8 +10,7 @@ class ToolbarConfigLogicTest {
     fun serializesReordersAndPreservesVisibility() {
         var items = ToolbarConfigLogic.defaultItems()
         assertEquals(8, items.size)
-        // Move clipboard (idx 4) to first position
-        items = ToolbarConfigLogic.moveUp(items, 4)
+        // Move clipboard (idx 3) to first position
         items = ToolbarConfigLogic.moveUp(items, 3)
         items = ToolbarConfigLogic.moveUp(items, 2)
         items = ToolbarConfigLogic.moveUp(items, 1)

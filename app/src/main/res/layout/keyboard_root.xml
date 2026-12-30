@@ -368,20 +368,20 @@
                     android:layout_width="match_parent"
                     android:layout_height="214dp" />
 
-                <!-- Exact screenshot Row 5: [?123 pill] [😊/，] [ 倉頡 SwipeSpaceBar ] [ 。 ] [ ↵ pill ] -->
+                <!-- Exact screenshot Row 5: [?123 pill] [😊/,] [🌐] [ 倉頡/QWERTY SwipeSpaceBar ] [ 。/. ] [ ↵ pill ] -->
                 <LinearLayout
                     android:id="@+id/bottomRow"
                     android:layout_width="match_parent"
                     android:layout_height="52dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingStart="5dp"
-                    android:paddingEnd="5dp">
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp">
 
-                    <!-- Left pill: ?123 / 倉頡 -->
+                    <!-- Left pill: ?123 / 倉頡 / ABC -->
                     <TextView
                         android:id="@+id/btnMode123"
-                        android:layout_width="56dp"
+                        android:layout_width="54dp"
                         android:layout_height="44dp"
                         android:layout_marginEnd="4dp"
                         android:background="@color/kb_key_special_bg"
@@ -393,9 +393,9 @@
                     <!-- Smile + comma key (tap = ， / , ; long-press = Emoji panel) -->
                     <LinearLayout
                         android:id="@+id/btnEmojiComma"
-                        android:layout_width="42dp"
+                        android:layout_width="36dp"
                         android:layout_height="44dp"
-                        android:layout_marginEnd="3dp"
+                        android:layout_marginEnd="4dp"
                         android:background="@color/kb_key_special_bg"
                         android:clickable="true"
                         android:focusable="true"
@@ -404,8 +404,8 @@
 
                         <ImageView
                             android:id="@+id/ivEmojiCommaIcon"
-                            android:layout_width="16dp"
-                            android:layout_height="16dp"
+                            android:layout_width="15dp"
+                            android:layout_height="15dp"
                             android:contentDescription="Emoji"
                             android:src="@drawable/ic_emoji"
                             android:tint="@color/kb_key_text" />
@@ -415,12 +415,32 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:includeFontPadding="false"
-                            android:text="，"
+                            android:text=","
                             android:textColor="@color/kb_key_text"
                             android:textSize="13sp" />
                     </LinearLayout>
 
-                    <!-- Signature wide pure-white Swipe Spacebar -->
+                    <!-- Pure white Globe key (tap = 倉頡 ⇄ QWERTY ; long-press = IME picker) -->
+                    <FrameLayout
+                        android:id="@+id/btnGlobeKey"
+                        android:layout_width="36dp"
+                        android:layout_height="44dp"
+                        android:layout_marginEnd="4dp"
+                        android:background="@color/kb_key_bg"
+                        android:clickable="true"
+                        android:focusable="true">
+
+                        <ImageView
+                            android:id="@+id/ivGlobeIcon"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="切換輸入法"
+                            android:src="@drawable/ic_globe"
+                            android:tint="@color/kb_key_text" />
+                    </FrameLayout>
+
+                    <!-- Signature wide pure-white Swipe Spacebar (倉頡 / QWERTY) -->
                     <com.cangvoice.ime.ime.SwipeSpaceBarView
                         android:id="@+id/swipeSpaceBar"
                         android:layout_width="0dp"
@@ -429,23 +449,24 @@
                         android:layout_marginEnd="1dp"
                         android:layout_weight="1" />
 
-                    <!-- Period key (tap = 。 / . ; long-press = ？) -->
+                    <!-- Period key (soft lavender-grey matching screenshot; tap = 。 / . ; long-press = ？ / ?) -->
                     <TextView
                         android:id="@+id/btnPeriodKey"
-                        android:layout_width="42dp"
+                        android:layout_width="36dp"
                         android:layout_height="44dp"
-                        android:layout_marginStart="3dp"
+                        android:layout_marginStart="4dp"
                         android:layout_marginEnd="4dp"
-                        android:background="@color/kb_key_bg"
+                        android:background="@color/kb_key_special_bg"
                         android:gravity="center"
+                        android:paddingTop="8dp"
                         android:text="。"
                         android:textColor="@color/kb_key_text"
-                        android:textSize="20sp" />
+                        android:textSize="18sp" />
 
                     <!-- Right pill: Enter arrow -->
                     <FrameLayout
                         android:id="@+id/btnEnterContainer"
-                        android:layout_width="60dp"
+                        android:layout_width="58dp"
                         android:layout_height="44dp"
                         android:background="@color/kb_key_accent_bg"
                         android:clickable="true"

@@ -38,13 +38,13 @@ object ToolbarConfigLogic {
 
     fun defaultItems(): List<ToolbarItemState> = listOf(
         ToolbarItemState(ID_MENU, LABEL_MAP.getValue(ID_MENU), visible = true),
-        ToolbarItemState(ID_RESIZE, LABEL_MAP.getValue(ID_RESIZE), visible = true),
-        ToolbarItemState(ID_MIC, LABEL_MAP.getValue(ID_MIC), visible = true),
         ToolbarItemState(ID_TRANSLATE, LABEL_MAP.getValue(ID_TRANSLATE), visible = true),
+        ToolbarItemState(ID_MIC, LABEL_MAP.getValue(ID_MIC), visible = true),
         ToolbarItemState(ID_CLIPBOARD, LABEL_MAP.getValue(ID_CLIPBOARD), visible = true),
         ToolbarItemState(ID_EMOJI, LABEL_MAP.getValue(ID_EMOJI), visible = true),
         ToolbarItemState(ID_GIF, LABEL_MAP.getValue(ID_GIF), visible = true),
-        ToolbarItemState(ID_UNDO, LABEL_MAP.getValue(ID_UNDO), visible = true)
+        ToolbarItemState(ID_UNDO, LABEL_MAP.getValue(ID_UNDO), visible = true),
+        ToolbarItemState(ID_RESIZE, LABEL_MAP.getValue(ID_RESIZE), visible = false)
     )
 
     fun serialize(items: List<ToolbarItemState>): String =

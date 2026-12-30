@@ -68,6 +68,8 @@ class KeyboardCanvasView @JvmOverloads constructor(
     private var palette: KeyboardPalette = KeyboardPalette.resolve(context, KeyboardTheme.SYSTEM)
     private var mode: InputMode = InputMode.CANGJIE
     private var showSymbolSubpage: Boolean = false
+    private var symbolContextIsEnglish: Boolean = false
+    private var isNumericField: Boolean = false
     private var shiftState: Int = 0
     private var fontScale: Float = 1.0f
     private var keycapLayout: KeycapLayout = KeycapLayout.RADICAL_PRIMARY
@@ -139,10 +141,18 @@ class KeyboardCanvasView @JvmOverloads constructor(
         }
     }
 
-    fun setState(mode: InputMode, showSymbolSubpage: Boolean, shiftState: Int) {
+    fun setState(
+        mode: InputMode,
+        showSymbolSubpage: Boolean,
+        shiftState: Int,
+        symbolContextIsEnglish: Boolean = false,
+        isNumericField: Boolean = false
+    ) {
         this.mode = mode
         this.showSymbolSubpage = showSymbolSubpage
         this.shiftState = shiftState
+        this.symbolContextIsEnglish = symbolContextIsEnglish
+        this.isNumericField = isNumericField
         layoutKeys(width, height)
         invalidate()
     }
@@ -168,17 +178,88 @@ class KeyboardCanvasView @JvmOverloads constructor(
         }
 
     private fun buildRows(): List<List<KeyDef>> {
-        if (mode == InputMode.NUMBER && showSymbolSubpage) {
-            return listOf(
-                listOf("，", "。", "？", "！", "、", "：", "；", "（", "）", "「").map { KeyDef(it) },
-                listOf("」", "『", "』", "……", "——", "～", "@", "#", "$", "%").map { KeyDef(it) },
-                listOf(
-                    KeyDef("123", kind = KeyKind.SYMBOL_TOGGLE, weight = 1.45f),
-                    KeyDef("&"), KeyDef("*"), KeyDef("\""), KeyDef("'"),
-                    KeyDef("/"), KeyDef("\\"), KeyDef("_"), KeyDef("^"),
-                    KeyDef("⌫", kind = KeyKind.BACKSPACE, weight = 1.45f)
+        if (mode == InputMode.NUMBER) {
+            // Pure phone / numeric fields show big calculator keypad
+            if (isNumericField && !showSymbolSubpage) {
+                return listOf(
+                    listOf(
+                        KeyDef("(", kind = KeyKind.SPECIAL, weight = 0.85f),
+                        KeyDef("1", weight = 1.15f),
+                        KeyDef("2", weight = 1.15f),
+                        KeyDef("3", weight = 1.15f),
+                        KeyDef(")", kind = KeyKind.SPECIAL, weight = 0.85f)
+                    ),
+                    listOf(
+                        KeyDef("+", kind = KeyKind.SPECIAL, weight = 0.85f),
+                        KeyDef("4", weight = 1.15f),
+                        KeyDef("5", weight = 1.15f),
+                        KeyDef("6", weight = 1.15f),
+                        KeyDef("-", kind = KeyKind.SPECIAL, weight = 0.85f)
+                    ),
+                    listOf(
+                        KeyDef("*", output = "*", kind = KeyKind.SPECIAL, weight = 0.85f),
+                        KeyDef("7", weight = 1.15f),
+                        KeyDef("8", weight = 1.15f),
+                        KeyDef("9", weight = 1.15f),
+                        KeyDef("", kind = KeyKind.BACKSPACE, weight = 0.85f)
+                    ),
+                    listOf(
+                        KeyDef("=\\<", kind = KeyKind.SYMBOL_TOGGLE, weight = 0.85f),
+                        KeyDef("#", kind = KeyKind.SPECIAL, weight = 1.15f),
+                        KeyDef("0", weight = 1.15f),
+                        KeyDef(".", weight = 1.15f),
+                        KeyDef("=", kind = KeyKind.SPECIAL, weight = 0.85f)
+                    )
                 )
-            )
+            }
+
+            // Native Gboard English ?123 and =\< ASCII symbol pages
+            if (symbolContextIsEnglish) {
+                return if (!showSymbolSubpage) {
+                    listOf(
+                        numberRow(),
+                        listOf("@", "#", "$", "_", "&", "-", "+", "(", ")", "/").map { KeyDef(it) },
+                        listOf(
+                            KeyDef("=\\<", kind = KeyKind.SYMBOL_TOGGLE, weight = 1.48f),
+                            KeyDef("*"), KeyDef("\""), KeyDef("'"), KeyDef(":"), KeyDef(";"), KeyDef("!"), KeyDef("?"),
+                            KeyDef("", kind = KeyKind.BACKSPACE, weight = 1.48f)
+                        )
+                    )
+                } else {
+                    listOf(
+                        listOf("~", "`", "|", "•", "√", "π", "÷", "×", "§", "Δ").map { KeyDef(it) },
+                        listOf("£", "¢", "€", "¥", "^", "°", "=", "{", "}", "\\").map { KeyDef(it) },
+                        listOf(
+                            KeyDef("?123", kind = KeyKind.SYMBOL_TOGGLE, weight = 1.48f),
+                            KeyDef("%"), KeyDef("©"), KeyDef("®"), KeyDef("™"), KeyDef("✓"), KeyDef("["), KeyDef("]"),
+                            KeyDef("", kind = KeyKind.BACKSPACE, weight = 1.48f)
+                        )
+                    )
+                }
+            }
+
+            // Chinese (Cangjie) ?123 and =\< fullwidth/Hong Kong symbol pages
+            return if (!showSymbolSubpage) {
+                listOf(
+                    numberRow(),
+                    listOf("@", "#", "$", "%", "&", "-", "+", "（", "）", "/").map { KeyDef(it) },
+                    listOf(
+                        KeyDef("=\\<", kind = KeyKind.SYMBOL_TOGGLE, weight = 1.48f),
+                        KeyDef("、"), KeyDef("："), KeyDef("；"), KeyDef("「"), KeyDef("」"), KeyDef("？"), KeyDef("！"),
+                        KeyDef("", kind = KeyKind.BACKSPACE, weight = 1.48f)
+                    )
+                )
+            } else {
+                listOf(
+                    listOf("～", "·", "『", "』", "《", "》", "【", "】", "……", "——").map { KeyDef(it) },
+                    listOf("£", "¢", "€", "¥", "^", "°", "=", "{", "}", "\\").map { KeyDef(it) },
+                    listOf(
+                        KeyDef("?123", kind = KeyKind.SYMBOL_TOGGLE, weight = 1.48f),
+                        KeyDef("*"), KeyDef("\""), KeyDef("'"), KeyDef("_"), KeyDef("×"), KeyDef("÷"), KeyDef("~"),
+                        KeyDef("", kind = KeyKind.BACKSPACE, weight = 1.48f)
+                    )
+                )
+            }
         }
 
         val optionalDigit = if (showNumberRow) listOf(numberRow()) else emptyList()
@@ -210,36 +291,7 @@ class KeyboardCanvasView @JvmOverloads constructor(
                 )
             }
 
-            InputMode.NUMBER -> listOf(
-                listOf(
-                    KeyDef("(", kind = KeyKind.SPECIAL, weight = 0.85f),
-                    KeyDef("1", weight = 1.15f),
-                    KeyDef("2", weight = 1.15f),
-                    KeyDef("3", weight = 1.15f),
-                    KeyDef(")", kind = KeyKind.SPECIAL, weight = 0.85f)
-                ),
-                listOf(
-                    KeyDef("+", kind = KeyKind.SPECIAL, weight = 0.85f),
-                    KeyDef("4", weight = 1.15f),
-                    KeyDef("5", weight = 1.15f),
-                    KeyDef("6", weight = 1.15f),
-                    KeyDef("-", kind = KeyKind.SPECIAL, weight = 0.85f)
-                ),
-                listOf(
-                    KeyDef("×", output = "×", kind = KeyKind.SPECIAL, weight = 0.85f),
-                    KeyDef("7", weight = 1.15f),
-                    KeyDef("8", weight = 1.15f),
-                    KeyDef("9", weight = 1.15f),
-                    KeyDef("", kind = KeyKind.BACKSPACE, weight = 0.85f)
-                ),
-                listOf(
-                    KeyDef("符號", kind = KeyKind.SYMBOL_TOGGLE, weight = 0.85f),
-                    KeyDef("%", kind = KeyKind.SPECIAL, weight = 1.15f),
-                    KeyDef("0", weight = 1.15f),
-                    KeyDef(".", weight = 1.15f),
-                    KeyDef("=", kind = KeyKind.SPECIAL, weight = 0.85f)
-                )
-            )
+            InputMode.NUMBER -> emptyList()
         }
     }
 
@@ -278,7 +330,7 @@ class KeyboardCanvasView @JvmOverloads constructor(
         super.onDraw(canvas)
         shadowPaint.color = palette.shadow
         val corner = 7.5f * density
-        val isNumpad = mode == InputMode.NUMBER && !showSymbolSubpage
+        val isNumpad = mode == InputMode.NUMBER && isNumericField && !showSymbolSubpage
 
         for (item in laidOutKeys) {
             val isPressed = activeKey == item
@@ -320,13 +372,6 @@ class KeyboardCanvasView @JvmOverloads constructor(
                     val cy = r.centerY().toInt()
                     d.setBounds(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2)
                     d.draw(canvas)
-                }
-                if (mode == InputMode.CANGJIE) {
-                    subTextPaint.color = palette.subText
-                    subTextPaint.alpha = 130
-                    subTextPaint.textSize = sp(8.5f)
-                    canvas.drawText("＊", r.right - 4.5f * density, r.top + 11f * density, subTextPaint)
-                    subTextPaint.alpha = 255
                 }
                 continue
             }

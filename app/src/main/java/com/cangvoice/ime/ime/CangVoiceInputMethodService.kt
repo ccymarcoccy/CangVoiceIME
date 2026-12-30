@@ -112,6 +112,8 @@ class CangVoiceInputMethodService : InputMethodService(),
     private var btnEmojiComma: LinearLayout? = null
     private var ivEmojiCommaIcon: ImageView? = null
     private var tvEmojiCommaChar: TextView? = null
+    private var btnGlobeKey: FrameLayout? = null
+    private var ivGlobeIcon: ImageView? = null
     private var btnPeriodKey: TextView? = null
     private var btnEnterContainer: FrameLayout? = null
     private var ivEnterIcon: ImageView? = null
@@ -129,6 +131,7 @@ class CangVoiceInputMethodService : InputMethodService(),
     private var showSymbolSubpage: Boolean = false
     private var shiftState: Int = 0 // 0=lower, 1=shift, 2=caps
     private var isPasswordOrRestrictedField: Boolean = false
+    private var isNumericField: Boolean = false
     private var currentVoiceLang: String = VoiceDictationManager.LANG_CANTONESE
     private var hasStreamingVoiceText: Boolean = false
 
@@ -338,6 +341,8 @@ class CangVoiceInputMethodService : InputMethodService(),
         btnEmojiComma = view.findViewById(R.id.btnEmojiComma)
         ivEmojiCommaIcon = view.findViewById(R.id.ivEmojiCommaIcon)
         tvEmojiCommaChar = view.findViewById(R.id.tvEmojiCommaChar)
+        btnGlobeKey = view.findViewById(R.id.btnGlobeKey)
+        ivGlobeIcon = view.findViewById(R.id.ivGlobeIcon)
         btnPeriodKey = view.findViewById(R.id.btnPeriodKey)
         btnEnterContainer = view.findViewById(R.id.btnEnterContainer)
         ivEnterIcon = view.findViewById(R.id.ivEnterIcon)
@@ -389,6 +394,7 @@ class CangVoiceInputMethodService : InputMethodService(),
                 if (!isPasswordOrRestrictedField && currentMode != InputMode.NUMBER) {
                     prefs.lastInputMode = currentMode
                 }
+                if (currentMode != InputMode.NUMBER) modeBeforeNumber = currentMode
                 updateAutoCapitalization()
                 refreshKeyboardState(animateSpacebar = true)
             }
@@ -399,7 +405,7 @@ class CangVoiceInputMethodService : InputMethodService(),
         emojiPanel?.listener = object : EmojiPanelView.Listener {
             override fun onEmojiSelected(emoji: String) {
                 commitAllComposing()
-                currentInputConnection?.commitText(emoji, 1)
+                commitToTargetOrTranslate(emoji)
                 vibrate(false)
             }
             override fun onCloseEmojiPanel() = showKeyboardArea()
@@ -411,7 +417,7 @@ class CangVoiceInputMethodService : InputMethodService(),
         clipboardPanel?.listener = object : ClipboardPanelView.Listener {
             override fun onPasteClip(text: String) {
                 commitAllComposing()
-                currentInputConnection?.commitText(text, 1)
+                commitToTargetOrTranslate(text)
                 vibrate(false)
                 showKeyboardArea()
             }
@@ -424,20 +430,25 @@ class CangVoiceInputMethodService : InputMethodService(),
             override fun onCloseResizePanel() = showKeyboardArea()
         }
 
-        // Bottom row actions matching exact Gboard screenshot
+        // Bottom row actions matching exact reference screenshots
         btnMode123?.setOnClickListener {
             vibrate(false)
             commitAllComposing()
             showSymbolSubpage = false
-            currentMode = if (currentMode == InputMode.NUMBER) InputMode.CANGJIE else InputMode.NUMBER
+            if (currentMode == InputMode.NUMBER) {
+                currentMode = modeBeforeNumber
+            } else {
+                modeBeforeNumber = currentMode
+                currentMode = InputMode.NUMBER
+            }
             refreshKeyboardState(animateSpacebar = true)
         }
 
         btnEmojiComma?.setOnClickListener {
             vibrate(false)
             commitAllComposing()
-            val comma = if (currentMode == InputMode.CANGJIE) "，" else ","
-            currentInputConnection?.commitText(comma, 1)
+            val comma = if (isEnglishSymbolContext()) "," else "，"
+            commitToTargetOrTranslate(comma)
         }
         btnEmojiComma?.setOnLongClickListener {
             vibrate(true)
@@ -445,17 +456,35 @@ class CangVoiceInputMethodService : InputMethodService(),
             true
         }
 
+        btnGlobeKey?.setOnClickListener {
+            vibrate(true)
+            commitAllComposing()
+            showSymbolSubpage = false
+            currentMode = if (currentMode == InputMode.CANGJIE) InputMode.ENGLISH else InputMode.CANGJIE
+            modeBeforeNumber = currentMode
+            if (!isPasswordOrRestrictedField) prefs.lastInputMode = currentMode
+            updateAutoCapitalization()
+            refreshKeyboardState(animateSpacebar = true)
+        }
+        btnGlobeKey?.setOnLongClickListener {
+            vibrate(true)
+            commitAllComposing()
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.showInputMethodPicker()
+            true
+        }
+
         btnPeriodKey?.setOnClickListener {
             vibrate(false)
             commitAllComposing()
-            val period = if (currentMode == InputMode.CANGJIE) "。" else "."
-            currentInputConnection?.commitText(period, 1)
+            val period = if (isEnglishSymbolContext()) "." else "。"
+            commitToTargetOrTranslate(period)
         }
         btnPeriodKey?.setOnLongClickListener {
             vibrate(true)
             commitAllComposing()
-            val q = if (currentMode == InputMode.CANGJIE) "？" else "?"
-            currentInputConnection?.commitText(q, 1)
+            val q = if (isEnglishSymbolContext()) "?" else "？"
+            commitToTargetOrTranslate(q)
             true
         }
 
@@ -518,12 +547,14 @@ class CangVoiceInputMethodService : InputMethodService(),
         val inputClass = (info?.inputType ?: 0) and InputType.TYPE_MASK_CLASS
         val variation = (info?.inputType ?: 0) and InputType.TYPE_MASK_VARIATION
         isPasswordOrRestrictedField = false
+        isNumericField = false
 
         currentMode = when {
             inputClass == InputType.TYPE_CLASS_NUMBER ||
                 inputClass == InputType.TYPE_CLASS_PHONE ||
                 inputClass == InputType.TYPE_CLASS_DATETIME -> {
                 isPasswordOrRestrictedField = true
+                isNumericField = true
                 InputMode.NUMBER
             }
             variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
@@ -1617,22 +1648,33 @@ class CangVoiceInputMethodService : InputMethodService(),
     private fun activePalette(): KeyboardPalette =
         KeyboardPalette.resolve(this, KeyboardTheme.fromId(prefs.keyboardThemeId))
 
+    private fun isEnglishSymbolContext(): Boolean =
+        currentMode == InputMode.ENGLISH ||
+            (currentMode == InputMode.NUMBER && modeBeforeNumber == InputMode.ENGLISH)
+
     private fun refreshKeyboardState(animateSpacebar: Boolean = false) {
         val layout = KeycapLayout.fromId(prefs.keycapLayoutId)
+        val engSymbols = isEnglishSymbolContext()
         keyboardCanvas?.setCangjieDisplayOptions(layout, prefs.showNumberRow)
-        keyboardCanvas?.setState(currentMode, showSymbolSubpage, shiftState)
+        keyboardCanvas?.setState(
+            mode = currentMode,
+            showSymbolSubpage = showSymbolSubpage,
+            shiftState = shiftState,
+            symbolContextIsEnglish = engSymbols,
+            isNumericField = isNumericField
+        )
 
-        // Update bottom row labels matching exact mode
+        // Update bottom row labels matching exact reference screenshots
         btnMode123?.text = if (currentMode == InputMode.NUMBER) {
             if (modeBeforeNumber == InputMode.ENGLISH) "ABC" else "倉頡"
         } else {
             "?123"
         }
-        tvEmojiCommaChar?.text = if (currentMode == InputMode.CANGJIE) "，" else ","
-        btnPeriodKey?.text = if (currentMode == InputMode.CANGJIE) "。" else "."
+        tvEmojiCommaChar?.text = ","
+        btnPeriodKey?.text = if (engSymbols) "." else "。"
 
-        val badgeOverride = if (currentMode == InputMode.NUMBER && showSymbolSubpage) {
-            getString(R.string.mode_symbol)
+        val badgeOverride = if (currentMode == InputMode.NUMBER) {
+            if (engSymbols) "English" else getString(R.string.mode_symbol)
         } else null
         swipeSpaceBar?.setMode(currentMode, animate = animateSpacebar)
         swipeSpaceBar?.setLabelOverride(badgeOverride)
@@ -1886,7 +1928,10 @@ class CangVoiceInputMethodService : InputMethodService(),
         ivEmojiCommaIcon?.setColorFilter(p.keyText)
         tvEmojiCommaChar?.setTextColor(p.keyText)
 
-        applyColorRoundedBg(btnPeriodKey, p.keyBg, 8f)
+        applyColorRoundedBg(btnGlobeKey, p.keyBg, 9f)
+        ivGlobeIcon?.setColorFilter(p.keyText)
+
+        applyColorRoundedBg(btnPeriodKey, p.specialBg, 9f)
         btnPeriodKey?.setTextColor(p.keyText)
 
         applyColorRoundedBg(btnEnterContainer, p.accentBg, 22f)

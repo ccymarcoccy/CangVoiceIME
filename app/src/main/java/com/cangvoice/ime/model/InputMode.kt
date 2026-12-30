@@ -8,7 +8,7 @@ package com.cangvoice.ime.model
  */
 enum class InputMode(val badgeLabel: String, val displayName: String) {
     CANGJIE("倉頡", "倉頡"),
-    ENGLISH("EN", "英文"),
+    ENGLISH("QWERTY", "英文"),
     NUMBER("123", "數字");
 
     fun next(): InputMode = when (this) {
