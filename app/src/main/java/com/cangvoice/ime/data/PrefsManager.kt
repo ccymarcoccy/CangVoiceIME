@@ -99,6 +99,19 @@ class PrefsManager(context: Context) {
         get() = prefs.getBoolean(KEY_VOICE_LIVE_STREAM, true)
         set(value) = prefs.edit().putBoolean(KEY_VOICE_LIVE_STREAM, value).apply()
 
+    /** Prefer triggering IME_ACTION_SEND in multiline chat boxes even with IME_FLAG_NO_ENTER_ACTION */
+    var enterSendsInMultiline: Boolean
+        get() = prefs.getBoolean(KEY_ENTER_SENDS_MULTILINE, true)
+        set(value) = prefs.edit().putBoolean(KEY_ENTER_SENDS_MULTILINE, value).apply()
+
+    var translateSourceLang: String
+        get() = prefs.getString(KEY_TRANSLATE_SRC, "auto") ?: "auto"
+        set(value) = prefs.edit().putString(KEY_TRANSLATE_SRC, value).apply()
+
+    var translateTargetLang: String
+        get() = prefs.getString(KEY_TRANSLATE_TGT, "en") ?: "en"
+        set(value) = prefs.edit().putString(KEY_TRANSLATE_TGT, value).apply()
+
     fun getToolbarItems(): List<com.cangvoice.ime.model.ToolbarItemState> =
         com.cangvoice.ime.model.ToolbarConfigLogic.parse(prefs.getString(KEY_TOOLBAR_CONFIG, null))
 
@@ -206,6 +219,9 @@ class PrefsManager(context: Context) {
         const val KEY_VOICE_DEFAULT_LANG = "voice_default_lang"
         const val KEY_VOICE_AUTO_STOP = "voice_auto_stop_on_pause"
         const val KEY_VOICE_LIVE_STREAM = "voice_live_stream"
+        const val KEY_ENTER_SENDS_MULTILINE = "enter_sends_in_multiline"
+        const val KEY_TRANSLATE_SRC = "translate_source_lang"
+        const val KEY_TRANSLATE_TGT = "translate_target_lang"
         const val DEFAULT_UPDATE_FEED_URL =
             "https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/version.json"
         const val KEY_PUNCT_RULES = "punctuation_rules"

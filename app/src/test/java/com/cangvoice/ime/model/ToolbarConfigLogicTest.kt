@@ -9,8 +9,9 @@ class ToolbarConfigLogicTest {
     @Test
     fun serializesReordersAndPreservesVisibility() {
         var items = ToolbarConfigLogic.defaultItems()
-        assertEquals(7, items.size)
-        // Move clipboard (idx 3) to first position
+        assertEquals(8, items.size)
+        // Move clipboard (idx 4) to first position
+        items = ToolbarConfigLogic.moveUp(items, 4)
         items = ToolbarConfigLogic.moveUp(items, 3)
         items = ToolbarConfigLogic.moveUp(items, 2)
         items = ToolbarConfigLogic.moveUp(items, 1)
@@ -33,6 +34,7 @@ class ToolbarConfigLogicTest {
         assertEquals(ToolbarConfigLogic.ID_MENU, partial[1].id)
         assertFalse(partial[1].visible)
         assertTrue(partial.any { it.id == ToolbarConfigLogic.ID_MIC })
+        assertTrue(partial.any { it.id == ToolbarConfigLogic.ID_TRANSLATE })
         assertTrue(partial.any { it.id == ToolbarConfigLogic.ID_CLIPBOARD })
         assertTrue(partial.any { it.id == ToolbarConfigLogic.ID_RESIZE })
         assertTrue(partial.any { it.id == ToolbarConfigLogic.ID_EMOJI })

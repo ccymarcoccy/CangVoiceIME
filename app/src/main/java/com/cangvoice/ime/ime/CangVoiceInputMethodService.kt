@@ -15,7 +15,9 @@ import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -24,6 +26,7 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
@@ -38,13 +41,15 @@ import com.cangvoice.ime.model.InputMode
 import com.cangvoice.ime.model.KeycapLayout
 import com.cangvoice.ime.model.PunctuationRule
 import com.cangvoice.ime.model.ToolbarConfigLogic
+import com.cangvoice.ime.translate.TranslationClient
 import com.cangvoice.ime.ui.SettingsActivity
 import com.cangvoice.ime.voice.SpokenPunctuationConverter
 import com.cangvoice.ime.voice.VoiceDictationManager
 import com.cangvoice.ime.voice.VoiceTextFormatter
 
 /**
- * 倉語輸入 v1.6.1 — Full Gboard Voice Typing + 1:1 Gboard Cangjie Layout
+ * 倉語輸入 v1.7.0 — Gboard Resize, Inline Translate, Drag-to-Reorder Toolbar,
+ * Smart Enter Send/Newline, Upgraded Emoji Picker & Single-Line Picker Name
  */
 class CangVoiceInputMethodService : InputMethodService(),
     SharedPreferences.OnSharedPreferenceChangeListener {
@@ -90,6 +95,17 @@ class CangVoiceInputMethodService : InputMethodService(),
     private var btnVoiceInlineLang: TextView? = null
     private var btnVoiceInlineStop: ImageButton? = null
 
+    // Gboard inline translate bar views
+    private var translatePanel: LinearLayout? = null
+    private var btnTranslateSrc: TextView? = null
+    private var btnTranslateSwap: ImageButton? = null
+    private var btnTranslateTgt: TextView? = null
+    private var btnTranslatePaste: TextView? = null
+    private var btnTranslateClose: ImageButton? = null
+    private var tvTranslateInput: TextView? = null
+    private var tvTranslateOutput: TextView? = null
+    private var btnTranslateInsert: TextView? = null
+
     private var btnMode123: TextView? = null
     private var btnEmojiComma: LinearLayout? = null
     private var ivEmojiCommaIcon: ImageView? = null
@@ -112,6 +128,12 @@ class CangVoiceInputMethodService : InputMethodService(),
     private var isPasswordOrRestrictedField: Boolean = false
     private var currentVoiceLang: String = VoiceDictationManager.LANG_CANTONESE
     private var hasStreamingVoiceText: Boolean = false
+
+    private var isTranslateOpen: Boolean = false
+    private val translateInputBuffer = StringBuilder()
+    private var lastTranslatedOutput: String = ""
+    private var translateRequestSeq: Int = 0
+    private val translateRunnable = Runnable { runLiveTranslation() }
 
     private val cangjieBuffer = StringBuilder()
     private val englishBuffer = StringBuilder()
@@ -240,6 +262,61 @@ class CangVoiceInputMethodService : InputMethodService(),
             vibrate(false)
             stopVoiceAndShowKeyboard()
         }
+
+        // Gboard inline Translate bar
+        translatePanel = view.findViewById(R.id.translatePanel)
+        btnTranslateSrc = view.findViewById(R.id.btnTranslateSrc)
+        btnTranslateSwap = view.findViewById(R.id.btnTranslateSwap)
+        btnTranslateTgt = view.findViewById(R.id.btnTranslateTgt)
+        btnTranslatePaste = view.findViewById(R.id.btnTranslatePaste)
+        btnTranslateClose = view.findViewById(R.id.btnTranslateClose)
+        tvTranslateInput = view.findViewById(R.id.tvTranslateInput)
+        tvTranslateOutput = view.findViewById(R.id.tvTranslateOutput)
+        btnTranslateInsert = view.findViewById(R.id.btnTranslateInsert)
+
+        btnTranslateSrc?.setOnClickListener { showTranslateLangMenu(it, isSource = true) }
+        btnTranslateTgt?.setOnClickListener { showTranslateLangMenu(it, isSource = false) }
+        btnTranslateSwap?.setOnClickListener {
+            vibrate(false)
+            val oldSrc = prefs.translateSourceLang
+            val oldTgt = prefs.translateTargetLang
+            if (oldSrc == "auto") {
+                prefs.translateSourceLang = oldTgt
+                prefs.translateTargetLang = if (oldTgt == "zh-TW") "en" else "zh-TW"
+            } else {
+                prefs.translateSourceLang = oldTgt
+                prefs.translateTargetLang = oldSrc
+            }
+            if (lastTranslatedOutput.isNotBlank()) {
+                translateInputBuffer.clear()
+                translateInputBuffer.append(lastTranslatedOutput)
+                tvTranslateInput?.text = translateInputBuffer.toString()
+            }
+            refreshTranslateLabels()
+            scheduleLiveTranslation(immediate = true)
+        }
+        btnTranslatePaste?.setOnClickListener {
+            vibrate(false)
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            val clipText = cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty().trim()
+            if (clipText.isNotEmpty()) {
+                translateInputBuffer.clear()
+                translateInputBuffer.append(clipText)
+                tvTranslateInput?.text = clipText
+                scheduleLiveTranslation(immediate = true)
+            } else {
+                Toast.makeText(this, "剪貼簿無文字", Toast.LENGTH_SHORT).show()
+            }
+        }
+        btnTranslateInsert?.setOnClickListener {
+            vibrate(false)
+            insertTranslatedText()
+        }
+        btnTranslateClose?.setOnClickListener {
+            vibrate(false)
+            closeTranslatePanel()
+        }
+        refreshTranslateLabels()
 
         btnMode123 = view.findViewById(R.id.btnMode123)
         btnEmojiComma = view.findViewById(R.id.btnEmojiComma)
@@ -462,6 +539,7 @@ class CangVoiceInputMethodService : InputMethodService(),
     override fun onDestroy() {
         super.onDestroy()
         mainHandler.removeCallbacks(hideQuickPasteRunnable)
+        mainHandler.removeCallbacks(translateRunnable)
         prefs.unregisterListener(this)
         clipboardWatcher.stop()
         voiceManager.destroy()
@@ -490,6 +568,7 @@ class CangVoiceInputMethodService : InputMethodService(),
             }.start()
             PrefsManager.KEY_CLIPBOARD_AUTO_SYNC,
             PrefsManager.KEY_CLIPBOARD_AUTO_EXPIRE -> mainHandler.post { clipboardPanel?.refresh() }
+            PrefsManager.KEY_ENTER_SENDS_MULTILINE -> mainHandler.post { updateEnterLabel(currentInputEditorInfo) }
         }
     }
 
@@ -513,7 +592,7 @@ class CangVoiceInputMethodService : InputMethodService(),
                 } else {
                     // Digits from top 1–0 row commit any pending Cangjie phrase first
                     commitTopCangjieIfPending()
-                    ic.commitText(text, 1)
+                    commitToTargetOrTranslate(text)
                 }
             }
 
@@ -529,14 +608,14 @@ class CangVoiceInputMethodService : InputMethodService(),
                     }
                 } else {
                     commitAllComposing()
-                    ic.commitText(text, 1)
-                    updateAutoCapitalization()
+                    commitToTargetOrTranslate(text)
+                    if (!isTranslateOpen) updateAutoCapitalization()
                 }
             }
 
             InputMode.NUMBER -> {
                 commitAllComposing()
-                ic.commitText(text, 1)
+                commitToTargetOrTranslate(text)
             }
         }
     }
@@ -556,21 +635,27 @@ class CangVoiceInputMethodService : InputMethodService(),
                         vibrate(true)
                     }
                 } else {
-                    ic.commitText(" ", 1)
+                    commitToTargetOrTranslate(" ")
                 }
             }
 
             InputMode.ENGLISH -> {
                 if (englishBuffer.isNotEmpty()) {
-                    ic.finishComposingText()
+                    val word = englishBuffer.toString()
+                    if (isTranslateOpen) {
+                        ic.setComposingText("", 1)
+                        commitToTargetOrTranslate(word)
+                    } else {
+                        ic.finishComposingText()
+                    }
                     englishBuffer.clear()
                     showStringCandidates(emptyList(), isCangjie = false)
                 }
-                ic.commitText(" ", 1)
-                updateAutoCapitalization()
+                commitToTargetOrTranslate(" ")
+                if (!isTranslateOpen) updateAutoCapitalization()
             }
 
-            InputMode.NUMBER -> ic.commitText(" ", 1)
+            InputMode.NUMBER -> commitToTargetOrTranslate(" ")
         }
     }
 
@@ -596,6 +681,17 @@ class CangVoiceInputMethodService : InputMethodService(),
                     showStringCandidates(englishDict.suggest(englishBuffer.toString(), 6), isCangjie = false)
                 }
             }
+            isTranslateOpen && translateInputBuffer.isNotEmpty() -> {
+                translateInputBuffer.deleteCharAt(translateInputBuffer.length - 1)
+                tvTranslateInput?.text = translateInputBuffer.toString()
+                if (translateInputBuffer.isEmpty()) {
+                    lastTranslatedOutput = ""
+                    tvTranslateOutput?.text = ""
+                    mainHandler.removeCallbacks(translateRunnable)
+                } else {
+                    scheduleLiveTranslation(immediate = false)
+                }
+            }
             else -> {
                 val selected = ic.getSelectedText(0)
                 if (!selected.isNullOrEmpty()) {
@@ -619,26 +715,33 @@ class CangVoiceInputMethodService : InputMethodService(),
                 selectCangjieCandidate(top)
                 return
             } else {
-                ic.commitText(cangjieBuffer.toString(), 1)
+                commitToTargetOrTranslate(cangjieBuffer.toString())
+                ic.setComposingText("", 1)
                 clearComposingBuffers()
                 return
             }
         }
+        if (isTranslateOpen && translateInputBuffer.isNotEmpty()) {
+            insertTranslatedText()
+            return
+        }
         commitAllComposing()
 
         val info = currentInputEditorInfo
-        val action = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
-        val noEnterAction = ((info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
-        if (!noEnterAction && action in listOf(
-                EditorInfo.IME_ACTION_GO,
-                EditorInfo.IME_ACTION_SEARCH,
-                EditorInfo.IME_ACTION_SEND,
-                EditorInfo.IME_ACTION_NEXT,
-                EditorInfo.IME_ACTION_DONE
-            )
-        ) {
-            ic.performEditorAction(action)
+        val decision = EnterKeyLogic.resolve(
+            imeOptions = info?.imeOptions ?: 0,
+            inputType = info?.inputType ?: 0,
+            actionId = info?.actionId ?: 0,
+            actionLabel = info?.actionLabel,
+            preferSendInMultiline = prefs.enterSendsInMultiline
+        )
+        val actionToPerform = decision.actionIdToPerform
+        val handled = if (actionToPerform != null) {
+            ic.performEditorAction(actionToPerform)
         } else {
+            false
+        }
+        if (!handled) {
             ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
             ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
         }
@@ -665,7 +768,12 @@ class CangVoiceInputMethodService : InputMethodService(),
 
     private fun selectCangjieCandidate(candidate: CangjieCandidate) {
         val ic = currentInputConnection ?: return
-        ic.commitText(candidate.text, 1)
+        if (isTranslateOpen) {
+            ic.setComposingText("", 1)
+            commitToTargetOrTranslate(candidate.text)
+        } else {
+            ic.commitText(candidate.text, 1)
+        }
         cangjieDict.recordSelection(candidate.text)
         lastCommittedChinese = (lastCommittedChinese + candidate.text).takeLast(4)
 
@@ -683,7 +791,12 @@ class CangVoiceInputMethodService : InputMethodService(),
         if (cangjieBuffer.isEmpty()) return
         val top = currentStreamCandidates.firstOrNull()
         if (top != null) {
-            currentInputConnection?.commitText(top.text, 1)
+            if (isTranslateOpen) {
+                currentInputConnection?.setComposingText("", 1)
+                commitToTargetOrTranslate(top.text)
+            } else {
+                currentInputConnection?.commitText(top.text, 1)
+            }
             cangjieDict.recordSelection(top.text)
             lastCommittedChinese = (lastCommittedChinese + top.text).takeLast(4)
         } else {
@@ -976,8 +1089,10 @@ class CangVoiceInputMethodService : InputMethodService(),
         } else ""
 
         if (formatted.isNotEmpty()) {
-            ic.commitText(formatted, 1)
-            lastDictatedSegmentLen += formatted.length
+            commitToTargetOrTranslate(formatted)
+            if (!isTranslateOpen) {
+                lastDictatedSegmentLen += formatted.length
+            }
             tvVoiceInlineStatus?.apply {
                 setTextColor(activePalette().keyText)
                 text = formatted.trim()
@@ -1080,9 +1195,131 @@ class CangVoiceInputMethodService : InputMethodService(),
         keyboardContainer?.visibility = View.VISIBLE
     }
 
+    private fun commitToTargetOrTranslate(text: String) {
+        if (isTranslateOpen) {
+            translateInputBuffer.append(text)
+            tvTranslateInput?.text = translateInputBuffer.toString()
+            scheduleLiveTranslation(immediate = false)
+        } else {
+            currentInputConnection?.commitText(text, 1)
+        }
+    }
+
+    private fun toggleTranslatePanel() {
+        commitAllComposing()
+        if (isTranslateOpen) {
+            closeTranslatePanel()
+        } else {
+            showKeyboardArea()
+            isTranslateOpen = true
+            translatePanel?.visibility = View.VISIBLE
+            refreshTranslateLabels()
+            // Auto-populate any selected text from the target app, just like Gboard!
+            val selected = currentInputConnection?.getSelectedText(0)?.toString().orEmpty().trim()
+            if (selected.isNotEmpty()) {
+                translateInputBuffer.clear()
+                translateInputBuffer.append(selected)
+                tvTranslateInput?.text = selected
+                scheduleLiveTranslation(immediate = true)
+            } else {
+                tvTranslateInput?.text = translateInputBuffer.toString()
+                if (translateInputBuffer.isNotEmpty()) {
+                    scheduleLiveTranslation(immediate = true)
+                } else {
+                    tvTranslateOutput?.text = ""
+                }
+            }
+        }
+    }
+
+    private fun closeTranslatePanel() {
+        isTranslateOpen = false
+        mainHandler.removeCallbacks(translateRunnable)
+        translatePanel?.visibility = View.GONE
+    }
+
+    private fun insertTranslatedText() {
+        val output = lastTranslatedOutput.ifBlank { translateInputBuffer.toString() }.trim()
+        if (output.isNotEmpty()) {
+            currentInputConnection?.commitText(output, 1)
+        }
+        translateInputBuffer.clear()
+        lastTranslatedOutput = ""
+        tvTranslateInput?.text = ""
+        tvTranslateOutput?.text = ""
+        mainHandler.removeCallbacks(translateRunnable)
+    }
+
+    private fun showTranslateLangMenu(anchor: View, isSource: Boolean) {
+        val menu = PopupMenu(this, anchor)
+        val langs = if (isSource) {
+            TranslationClient.SUPPORTED_SOURCE_LANGS
+        } else {
+            TranslationClient.SUPPORTED_TARGET_LANGS
+        }
+        langs.forEachIndexed { idx, lang ->
+            menu.menu.add(0, idx, idx, lang.displayName)
+        }
+        menu.setOnMenuItemClickListener { item ->
+            val picked = langs[item.itemId]
+            if (isSource) {
+                prefs.translateSourceLang = picked.code
+            } else {
+                prefs.translateTargetLang = picked.code
+            }
+            refreshTranslateLabels()
+            scheduleLiveTranslation(immediate = true)
+            true
+        }
+        menu.show()
+    }
+
+    private fun refreshTranslateLabels() {
+        val src = TranslationClient.findSourceLang(prefs.translateSourceLang)
+        val tgt = TranslationClient.findTargetLang(prefs.translateTargetLang)
+        btnTranslateSrc?.text = "${src.shortLabel} ▾"
+        btnTranslateTgt?.text = "${tgt.shortLabel} ▾"
+    }
+
+    private fun scheduleLiveTranslation(immediate: Boolean) {
+        mainHandler.removeCallbacks(translateRunnable)
+        if (translateInputBuffer.toString().trim().isEmpty()) {
+            lastTranslatedOutput = ""
+            tvTranslateOutput?.text = ""
+            return
+        }
+        if (immediate) {
+            runLiveTranslation()
+        } else {
+            mainHandler.postDelayed(translateRunnable, 380L)
+        }
+    }
+
+    private fun runLiveTranslation() {
+        val sourceText = translateInputBuffer.toString().trim()
+        if (sourceText.isEmpty()) return
+        val seq = ++translateRequestSeq
+        tvTranslateOutput?.text = "翻譯中…"
+        TranslationClient.translateAsync(
+            text = sourceText,
+            sourceLang = prefs.translateSourceLang,
+            targetLang = prefs.translateTargetLang
+        ) { result, error ->
+            if (seq != translateRequestSeq || !isTranslateOpen) return@translateAsync
+            if (result != null) {
+                lastTranslatedOutput = result
+                tvTranslateOutput?.text = result
+            } else {
+                lastTranslatedOutput = ""
+                tvTranslateOutput?.text = error ?: "翻譯失敗"
+            }
+        }
+    }
+
     private fun toggleEmojiPanel() {
         commitAllComposing()
         if (voiceManager.isListening()) voiceManager.stop()
+        if (isTranslateOpen) closeTranslatePanel()
         if (emojiPanel?.visibility == View.VISIBLE) {
             showKeyboardArea()
         } else {
@@ -1095,6 +1332,7 @@ class CangVoiceInputMethodService : InputMethodService(),
     private fun toggleClipboardPanel() {
         commitAllComposing()
         if (voiceManager.isListening()) voiceManager.stop()
+        if (isTranslateOpen) closeTranslatePanel()
         if (clipboardPanel?.visibility == View.VISIBLE) {
             showKeyboardArea()
         } else {
@@ -1108,10 +1346,14 @@ class CangVoiceInputMethodService : InputMethodService(),
     private fun toggleResizePanel() {
         commitAllComposing()
         if (voiceManager.isListening()) voiceManager.stop()
+        if (isTranslateOpen) closeTranslatePanel()
         if (resizePanel?.visibility == View.VISIBLE) {
-            showKeyboardArea()
+            resizePanel?.visibility = View.GONE
         } else {
+            // Keep the REAL keyboard visible underneath so user drags the Gboard-style frame live!
             hideAllPanels()
+            keyboardContainer?.visibility = View.VISIBLE
+            resizePanel?.applyPalette(activePalette())
             resizePanel?.syncFromPrefs()
             resizePanel?.visibility = View.VISIBLE
         }
@@ -1172,14 +1414,17 @@ class CangVoiceInputMethodService : InputMethodService(),
 
         val p = activePalette()
         val d = resources.displayMetrics.density
-        val padPx = (9 * d).toInt()
-        val items = prefs.getToolbarItems().filter { it.visible }
+        val padPx = (8 * d).toInt()
+        val fullItems = prefs.getToolbarItems().toMutableList()
+        val visibleItems = fullItems.filter { it.visible }
+        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
 
-        for (item in items) {
+        for (item in visibleItems) {
             val iconRes = when (item.id) {
                 ToolbarConfigLogic.ID_MENU -> R.drawable.ic_grid
                 ToolbarConfigLogic.ID_RESIZE -> R.drawable.ic_resize
                 ToolbarConfigLogic.ID_MIC -> R.drawable.ic_mic
+                ToolbarConfigLogic.ID_TRANSLATE -> R.drawable.ic_translate
                 ToolbarConfigLogic.ID_CLIPBOARD -> R.drawable.ic_clipboard
                 ToolbarConfigLogic.ID_EMOJI -> R.drawable.ic_emoji
                 ToolbarConfigLogic.ID_GIF -> R.drawable.ic_gif
@@ -1187,12 +1432,12 @@ class CangVoiceInputMethodService : InputMethodService(),
                 else -> continue
             }
 
-            // Evenly spaced full-width Gboard toolbar slots
             val slot = FrameLayout(this).apply {
+                tag = item.id
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
             }
             val isUndo = item.id == ToolbarConfigLogic.ID_UNDO
-            val btnSize = (38 * d).toInt()
+            val btnSize = (36 * d).toInt()
             val btn = ImageButton(this).apply {
                 setImageResource(iconRes)
                 setColorFilter(p.iconTint)
@@ -1200,7 +1445,6 @@ class CangVoiceInputMethodService : InputMethodService(),
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
                 contentDescription = item.label
                 if (isUndo) {
-                    // White circular chip matching far-right button in reference screenshot!
                     background = GradientDrawable().apply {
                         shape = GradientDrawable.OVAL
                         setColor(p.keyBg)
@@ -1222,6 +1466,7 @@ class CangVoiceInputMethodService : InputMethodService(),
                         }
                         ToolbarConfigLogic.ID_RESIZE -> toggleResizePanel()
                         ToolbarConfigLogic.ID_MIC -> toggleVoiceDictation()
+                        ToolbarConfigLogic.ID_TRANSLATE -> toggleTranslatePanel()
                         ToolbarConfigLogic.ID_CLIPBOARD -> toggleClipboardPanel()
                         ToolbarConfigLogic.ID_EMOJI -> toggleEmojiPanel()
                         ToolbarConfigLogic.ID_GIF -> switchToGboardForStickers()
@@ -1229,6 +1474,102 @@ class CangVoiceInputMethodService : InputMethodService(),
                     }
                 }
             }
+
+            // Long-press any toolbar button & drag left/right to reorder live!
+            var downRawX = 0f
+            var downRawY = 0f
+            var dragAnchorRawX = 0f
+            var isDragging = false
+            var movedBeyondSlop = false
+            val longPressRunnable = Runnable {
+                isDragging = true
+                dragAnchorRawX = downRawX
+                vibrate(true)
+                slot.bringToFront()
+                btn.animate().scaleX(1.22f).scaleY(1.22f).alpha(0.92f).setDuration(90).start()
+                btn.elevation = 8f * d
+                btn.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(p.pillBg)
+                }
+                container.requestDisallowInterceptTouchEvent(true)
+            }
+
+            btn.setOnTouchListener { v, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downRawX = event.rawX
+                        downRawY = event.rawY
+                        isDragging = false
+                        movedBeyondSlop = false
+                        mainHandler.postDelayed(longPressRunnable, 360L)
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        if (!isDragging) {
+                            val dx = event.rawX - downRawX
+                            val dy = event.rawY - downRawY
+                            if (kotlin.math.abs(dx) > touchSlop || kotlin.math.abs(dy) > touchSlop) {
+                                movedBeyondSlop = true
+                                mainHandler.removeCallbacks(longPressRunnable)
+                            }
+                            true
+                        } else {
+                            val dx = event.rawX - dragAnchorRawX
+                            slot.translationX = dx
+                            val slotW = slot.width.coerceAtLeast((36 * d).toInt()).toFloat()
+                            val curIdx = container.indexOfChild(slot)
+                            val threshold = slotW * 0.55f
+                            if (dx > threshold && curIdx in 0 until container.childCount - 1) {
+                                val neighbor = container.getChildAt(curIdx + 1)
+                                val neighborId = neighbor.tag as? String ?: return@setOnTouchListener true
+                                swapToolbarOrderInMemory(fullItems, item.id, neighborId)
+                                container.removeViewAt(curIdx)
+                                container.addView(slot, curIdx + 1)
+                                dragAnchorRawX += slotW
+                                slot.translationX = event.rawX - dragAnchorRawX
+                                vibrate(false)
+                            } else if (dx < -threshold && curIdx > 0) {
+                                val neighbor = container.getChildAt(curIdx - 1)
+                                val neighborId = neighbor.tag as? String ?: return@setOnTouchListener true
+                                swapToolbarOrderInMemory(fullItems, item.id, neighborId)
+                                container.removeViewAt(curIdx)
+                                container.addView(slot, curIdx - 1)
+                                dragAnchorRawX -= slotW
+                                slot.translationX = event.rawX - dragAnchorRawX
+                                vibrate(false)
+                            }
+                            true
+                        }
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        mainHandler.removeCallbacks(longPressRunnable)
+                        if (isDragging) {
+                            isDragging = false
+                            slot.translationX = 0f
+                            container.requestDisallowInterceptTouchEvent(false)
+                            prefs.saveToolbarItems(fullItems)
+                            mainHandler.post { rebuildToolbarIcons() }
+                        } else if (!movedBeyondSlop) {
+                            v.performClick()
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_CANCEL -> {
+                        mainHandler.removeCallbacks(longPressRunnable)
+                        if (isDragging) {
+                            isDragging = false
+                            slot.translationX = 0f
+                            container.requestDisallowInterceptTouchEvent(false)
+                            prefs.saveToolbarItems(fullItems)
+                            mainHandler.post { rebuildToolbarIcons() }
+                        }
+                        true
+                    }
+                    else -> false
+                }
+            }
+
             if (item.id == ToolbarConfigLogic.ID_MIC) btnMicInToolbar = btn
             if (isUndo) btnUndoInToolbar = btn
 
@@ -1236,6 +1577,20 @@ class CangVoiceInputMethodService : InputMethodService(),
             container.addView(slot)
         }
         updateUndoBadgeState()
+    }
+
+    private fun swapToolbarOrderInMemory(
+        fullItems: MutableList<com.cangvoice.ime.model.ToolbarItemState>,
+        idA: String,
+        idB: String
+    ) {
+        val idxA = fullItems.indexOfFirst { it.id == idA }
+        val idxB = fullItems.indexOfFirst { it.id == idB }
+        if (idxA >= 0 && idxB >= 0 && idxA != idxB) {
+            val tmp = fullItems[idxA]
+            fullItems[idxA] = fullItems[idxB]
+            fullItems[idxB] = tmp
+        }
     }
 
     private fun applyThemePalette() {
@@ -1247,9 +1602,26 @@ class CangVoiceInputMethodService : InputMethodService(),
         keyboardContainer?.setBackgroundColor(p.bg)
         root?.findViewById<View>(R.id.toolbarRow)?.setBackgroundColor(p.toolbarBg)
         voiceOverlay?.setBackgroundColor(p.overlayBg)
-        emojiPanel?.setBackgroundColor(p.bg)
+        emojiPanel?.applyPalette(p)
         clipboardPanel?.setBackgroundColor(p.bg)
-        resizePanel?.setBackgroundColor(p.overlayBg)
+        // ResizePanelView stays transparent so live keyboard keys shine cleanly underneath!
+        resizePanel?.applyPalette(p)
+
+        // Theme Gboard inline Translate bar
+        translatePanel?.setBackgroundColor(p.toolbarBg)
+        applyColorRoundedBg(btnTranslateSrc, p.chipBg, 14f)
+        btnTranslateSrc?.setTextColor(p.chipText)
+        applyColorRoundedBg(btnTranslateTgt, p.pillBg, 14f)
+        btnTranslateTgt?.setTextColor(p.pillText)
+        btnTranslateSwap?.setColorFilter(p.iconTint)
+        applyColorRoundedBg(btnTranslatePaste, p.chipBg, 13f)
+        btnTranslatePaste?.setTextColor(p.chipText)
+        btnTranslateClose?.setColorFilter(p.iconTint)
+        tvTranslateInput?.setTextColor(p.keyText)
+        tvTranslateInput?.setHintTextColor(p.subText)
+        tvTranslateOutput?.setTextColor(p.pillText)
+        applyColorRoundedBg(btnTranslateInsert, p.accentBg, 17f)
+        btnTranslateInsert?.setTextColor(p.accentText)
 
         keyboardCanvas?.applyPalette(p)
         swipeSpaceBar?.applyPalette(p)
@@ -1325,7 +1697,9 @@ class CangVoiceInputMethodService : InputMethodService(),
         voiceOverlay?.layoutParams = voiceOverlay?.layoutParams?.apply { height = overlayH }
         emojiPanel?.layoutParams = emojiPanel?.layoutParams?.apply { height = overlayH }
         clipboardPanel?.layoutParams = clipboardPanel?.layoutParams?.apply { height = overlayH }
-        resizePanel?.layoutParams = resizePanel?.layoutParams?.apply { height = overlayH }
+        // Keep resizePanel MATCH_PARENT so the frame hugs the exact live keyboard bounds!
+        resizePanel?.requestLayout()
+        resizePanel?.invalidate()
 
         val wPct = prefs.keyboardWidthPercent
         val targetW = if (wPct >= 100) ViewGroup.LayoutParams.MATCH_PARENT else (screenW * (wPct / 100f)).toInt()
@@ -1344,15 +1718,14 @@ class CangVoiceInputMethodService : InputMethodService(),
     }
 
     private fun updateEnterLabel(info: EditorInfo?) {
-        val action = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
-        val textLabel = when (action) {
-            EditorInfo.IME_ACTION_SEARCH -> "搜尋"
-            EditorInfo.IME_ACTION_SEND -> "傳送"
-            EditorInfo.IME_ACTION_GO -> "前往"
-            EditorInfo.IME_ACTION_NEXT -> "下個"
-            EditorInfo.IME_ACTION_DONE -> "完成"
-            else -> null
-        }
+        val decision = EnterKeyLogic.resolve(
+            imeOptions = info?.imeOptions ?: 0,
+            inputType = info?.inputType ?: 0,
+            actionId = info?.actionId ?: 0,
+            actionLabel = info?.actionLabel,
+            preferSendInMultiline = prefs.enterSendsInMultiline
+        )
+        val textLabel = decision.label
         if (textLabel != null) {
             ivEnterIcon?.visibility = View.GONE
             btnEnterLabel?.visibility = View.VISIBLE

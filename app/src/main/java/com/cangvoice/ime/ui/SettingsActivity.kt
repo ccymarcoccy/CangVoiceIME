@@ -87,6 +87,10 @@ class SettingsActivity : AppCompatActivity() {
         binding.swAutoCap.setOnCheckedChangeListener { _, isChecked ->
             prefs.autoCapEnglish = isChecked
         }
+        binding.swEnterSend.isChecked = prefs.enterSendsInMultiline
+        binding.swEnterSend.setOnCheckedChangeListener { _, isChecked ->
+            prefs.enterSendsInMultiline = isChecked
+        }
 
         binding.swNumberRow.isChecked = prefs.showNumberRow
         binding.swNumberRow.setOnCheckedChangeListener { _, isChecked ->

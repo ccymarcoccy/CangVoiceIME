@@ -47,7 +47,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="v1.6.1"
+                    android:text="v1.7.0"
                     android:textColor="@color/brand_text_secondary"
                     android:textSize="12.5sp" />
             </LinearLayout>
@@ -273,6 +273,25 @@
                 android:paddingEnd="20dp"
                 android:paddingBottom="10dp"
                 android:text="英文模式自動句首大寫"
+                android:textColor="@color/brand_text_primary"
+                android:textSize="16sp" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="0.5dp"
+                android:layout_marginStart="20dp"
+                android:background="@color/brand_divider" />
+
+            <!-- Enter key Send in multiline chat fields switch -->
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swEnterSend"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="20dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="10dp"
+                android:text="聊天欄位按 Enter 直接傳送（長按分行）"
                 android:textColor="@color/brand_text_primary"
                 android:textSize="16sp" />
         </LinearLayout>
@@ -780,7 +799,7 @@
                 android:id="@+id/tvUpdateStatus"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="目前版本：v1.6.1"
+                android:text="目前版本：v1.7.0"
                 android:textColor="@color/brand_text_secondary"
                 android:textSize="13sp" />
 

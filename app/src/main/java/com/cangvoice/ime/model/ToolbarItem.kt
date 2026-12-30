@@ -15,6 +15,7 @@ object ToolbarConfigLogic {
     const val ID_MENU = "menu"
     const val ID_RESIZE = "resize"
     const val ID_MIC = "mic"
+    const val ID_TRANSLATE = "translate"
     const val ID_CLIPBOARD = "clipboard"
     const val ID_EMOJI = "emoji"
     const val ID_GIF = "gif"
@@ -28,6 +29,7 @@ object ToolbarConfigLogic {
         ID_MENU to "四格選單（設定）",
         ID_RESIZE to "調校大細高低",
         ID_MIC to "語音聽寫",
+        ID_TRANSLATE to "翻譯",
         ID_CLIPBOARD to "剪貼簿",
         ID_EMOJI to "Emoji",
         ID_GIF to "GIF / 貼圖",
@@ -38,6 +40,7 @@ object ToolbarConfigLogic {
         ToolbarItemState(ID_MENU, LABEL_MAP.getValue(ID_MENU), visible = true),
         ToolbarItemState(ID_RESIZE, LABEL_MAP.getValue(ID_RESIZE), visible = true),
         ToolbarItemState(ID_MIC, LABEL_MAP.getValue(ID_MIC), visible = true),
+        ToolbarItemState(ID_TRANSLATE, LABEL_MAP.getValue(ID_TRANSLATE), visible = true),
         ToolbarItemState(ID_CLIPBOARD, LABEL_MAP.getValue(ID_CLIPBOARD), visible = true),
         ToolbarItemState(ID_EMOJI, LABEL_MAP.getValue(ID_EMOJI), visible = true),
         ToolbarItemState(ID_GIF, LABEL_MAP.getValue(ID_GIF), visible = true),
