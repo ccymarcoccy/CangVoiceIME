@@ -1,6 +1,7 @@
 {
-  "version": "1.9.0",
-  "apkUrl": "https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/CangVoiceIME-1.9.0.apk",
-  "sizeBytes": 6648072,
-  "notes": "倉語輸入 v1.9.0：\n• 全新深紫立體 3D 機械鍵盤 Logo（暗紫磨砂鍵帽＋發光紫 Enter＋珍珠紫空白鍵，縮細依然清晰利落）\n• 1:1 依足中英文截圖排位：頂列預設 7 粒圖示（⚙、翻譯、🎤、📋、😊、GIF、↶），底列新增純白 🌐 地球鍵（點按切倉頡／英文、長按開系統輸入法選單）、英文空白鍵顯示 QWERTY、淺灰句號鍵\n• 獨立原生 Gboard 英文 ?123／=\< ASCII 符號盤，唔再跟倉頡中文符號；倉頡保留香港全形常用符號，數字欄維持 3×4 大字盤"
+  "version": "2.0.0",
+  "versionCode": 16,
+  "apkUrl": "https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/CangVoiceIME-2.0.0.apk",
+  "sizeBytes": 2774200,
+  "notes": "倉語輸入 v2.0.0 全方位升級（Release R8 壓縮版，僅 2.7 MB）：\n• 雙手拇指多點觸控不漏字＋⌫ 左滑一格即刪整個英文單字／詞組\n• 25,000 詞英文詞庫＋容錯拼寫建議（設定可開空格自動糾正，按 ⌫ 即還原）＋雙擊空格插入「. 」\n• 長按「。」／「.」浮動快選常用標點列\n• 候選字「⌄」5 欄展開格＋新增 110+ 港式廣東話高頻詞組\n• 語音聽寫粵語智能自動斷句加標點（？／。，唔會重複、可一鍵還原）\n• 類 Gboard 文字編輯面板（4 向游標／選取／全選／複製／剪下／貼上，可於工具列自訂顯示）\n• 設定頁新增一鍵 JSON 匯出／匯入換機備份（含個人學習記憶與標點規則）"
 }
