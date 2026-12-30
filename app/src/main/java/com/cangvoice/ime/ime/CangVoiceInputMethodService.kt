@@ -8,6 +8,7 @@ import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -49,8 +50,8 @@ import com.cangvoice.ime.voice.VoiceDictationManager
 import com.cangvoice.ime.voice.VoiceTextFormatter
 
 /**
- * 倉語輸入 v1.8.0 — On-Device Personal N-gram Phrase Learning,
- * 2-Mode Spacebar Swipe (倉頡 ⇄ 英文), Bilingual Voice & Gboard Experience
+ * 倉語輸入 v1.8.1 — Bulletproof Cursor/Composing Sync for Mid-Sentence English & Chinese,
+ * On-Device Personal N-gram Learning, 2-Mode Spacebar Swipe & Bilingual Voice
  */
 class CangVoiceInputMethodService : InputMethodService(),
     SharedPreferences.OnSharedPreferenceChangeListener {
@@ -146,6 +147,8 @@ class CangVoiceInputMethodService : InputMethodService(),
     private val englishBuffer = StringBuilder()
     private var currentStreamCandidates: List<CangjieCandidate> = emptyList()
     private var lastCommittedChinese: String = ""
+    private var lastComposingEditMs: Long = 0L
+    private var lastLocalEditMs: Long = 0L
 
     private var quickPasteText: String? = null
     private var lastVoiceRaw: String? = null
@@ -190,7 +193,8 @@ class CangVoiceInputMethodService : InputMethodService(),
                     dictatedText = rawOut,
                     isEnglishMode = currentVoiceLang == VoiceDictationManager.LANG_ENGLISH
                 )
-                if (prefs.voiceLiveStreaming && formatted.isNotEmpty()) {
+                if (prefs.voiceLiveStreaming && !isTranslateOpen && formatted.isNotEmpty()) {
+                    markLocalEdit(composing = true)
                     currentInputConnection?.setComposingText(formatted, 1)
                     hasStreamingVoiceText = true
                 }
@@ -554,8 +558,77 @@ class CangVoiceInputMethodService : InputMethodService(),
         super.onFinishInputView(finishingInput)
         keyboardCanvas?.dismissPopup()
         if (voiceManager.isListening()) voiceManager.stop()
+        currentInputConnection?.finishComposingText()
+        hasStreamingVoiceText = false
         clearComposingBuffers()
         persistPersonalLearnerIfDirty()
+    }
+
+    override fun onUpdateSelection(
+        oldSelStart: Int,
+        oldSelEnd: Int,
+        newSelStart: Int,
+        newSelEnd: Int,
+        candidatesStart: Int,
+        candidatesEnd: Int
+    ) {
+        super.onUpdateSelection(
+            oldSelStart,
+            oldSelEnd,
+            newSelStart,
+            newSelEnd,
+            candidatesStart,
+            candidatesEnd
+        )
+        val now = SystemClock.uptimeMillis()
+        val hasLocalComposing = cangjieBuffer.isNotEmpty() || englishBuffer.isNotEmpty() || hasStreamingVoiceText
+        val action = SelectionSyncLogic.evaluate(
+            hasLocalComposing = hasLocalComposing,
+            oldSelStart = oldSelStart,
+            oldSelEnd = oldSelEnd,
+            newSelStart = newSelStart,
+            newSelEnd = newSelEnd,
+            candidatesStart = candidatesStart,
+            candidatesEnd = candidatesEnd,
+            msSinceLastComposingEdit = now - lastComposingEditMs,
+            msSinceLastLocalEdit = now - lastLocalEditMs
+        )
+        when (action) {
+            SelectionSyncLogic.Action.RESET_COMPOSING -> {
+                // User tapped or moved cursor away from composing span:
+                // Finish the editor's composing span cleanly without moving the user's new cursor!
+                markLocalEdit()
+                currentInputConnection?.finishComposingText()
+                hasStreamingVoiceText = false
+                clearComposingBuffers()
+                resetSentenceContext()
+                updateAutoCapitalization()
+                if (currentMode == InputMode.ENGLISH) refreshKeyboardState()
+            }
+            SelectionSyncLogic.Action.RESET_CONTEXT_ONLY -> {
+                resetSentenceContext()
+                if (candidateScroll?.visibility == View.VISIBLE && cangjieBuffer.isEmpty() && englishBuffer.isEmpty()) {
+                    candidateScroll?.visibility = View.GONE
+                    if (!voiceManager.isListening()) quickActionsBar?.visibility = View.VISIBLE
+                }
+                updateAutoCapitalization()
+                if (currentMode == InputMode.ENGLISH) refreshKeyboardState()
+            }
+            SelectionSyncLogic.Action.KEEP_COMPOSING,
+            SelectionSyncLogic.Action.NO_OP -> Unit
+        }
+    }
+
+    private fun markLocalEdit(composing: Boolean = false) {
+        val now = SystemClock.uptimeMillis()
+        lastLocalEditMs = now
+        if (composing) lastComposingEditMs = now
+    }
+
+    private fun resetSentenceContext() {
+        prev2Token = null
+        prev1Token = null
+        lastCommittedChinese = ""
     }
 
     override fun onDestroy() {
@@ -630,10 +703,15 @@ class CangVoiceInputMethodService : InputMethodService(),
 
             InputMode.ENGLISH -> {
                 if (text.length == 1 && text[0].isLetter()) {
-                    englishBuffer.append(text)
-                    ic.setComposingText(englishBuffer.toString(), 1)
-                    val suggestions = englishDict.suggest(englishBuffer.toString(), 6)
-                    showStringCandidates(suggestions, isCangjie = false)
+                    if (isTranslateOpen || isPasswordOrRestrictedField) {
+                        commitToTargetOrTranslate(text)
+                    } else {
+                        englishBuffer.append(text)
+                        markLocalEdit(composing = true)
+                        ic.setComposingText(englishBuffer.toString(), 1)
+                        val suggestions = englishDict.suggest(englishBuffer.toString(), 6)
+                        showStringCandidates(suggestions, isCangjie = false)
+                    }
                     if (shiftState == 1) {
                         shiftState = 0
                         refreshKeyboardState()
@@ -663,6 +741,7 @@ class CangVoiceInputMethodService : InputMethodService(),
                     if (top != null) {
                         selectCangjieCandidate(top)
                     } else {
+                        clearEditorComposing(ic)
                         clearComposingBuffers()
                         vibrate(true)
                     }
@@ -674,20 +753,25 @@ class CangVoiceInputMethodService : InputMethodService(),
             InputMode.ENGLISH -> {
                 if (englishBuffer.isNotEmpty()) {
                     val word = englishBuffer.toString()
+                    englishBuffer.clear()
                     if (isTranslateOpen) {
-                        ic.setComposingText("", 1)
-                        commitToTargetOrTranslate(word)
+                        clearEditorComposing(ic)
+                        commitToTargetOrTranslate("$word ")
                     } else {
+                        markLocalEdit()
+                        ic.beginBatchEdit()
                         ic.finishComposingText()
+                        ic.commitText(" ", 1)
+                        ic.endBatchEdit()
                         recordLearnedToken(word)
                     }
-                    englishBuffer.clear()
                     val nextPreds = if (prefs.personalLearningEnabled && !isPasswordOrRestrictedField && !isTranslateOpen) {
                         personalLearner.predict(prev2Token, prev1Token, maxResults = 6)
                     } else emptyList()
                     showStringCandidates(nextPreds, isCangjie = false)
+                } else {
+                    commitToTargetOrTranslate(" ")
                 }
-                commitToTargetOrTranslate(" ")
                 if (!isTranslateOpen) updateAutoCapitalization()
             }
 
@@ -701,7 +785,7 @@ class CangVoiceInputMethodService : InputMethodService(),
             currentMode == InputMode.CANGJIE && cangjieBuffer.isNotEmpty() -> {
                 cangjieBuffer.deleteCharAt(cangjieBuffer.length - 1)
                 if (cangjieBuffer.isEmpty()) {
-                    ic.setComposingText("", 1)
+                    clearEditorComposing(ic)
                     showAssociationsIfAvailable()
                 } else {
                     updateCangjieCandidates()
@@ -710,9 +794,12 @@ class CangVoiceInputMethodService : InputMethodService(),
             currentMode == InputMode.ENGLISH && englishBuffer.isNotEmpty() -> {
                 englishBuffer.deleteCharAt(englishBuffer.length - 1)
                 if (englishBuffer.isEmpty()) {
-                    ic.setComposingText("", 1)
+                    clearEditorComposing(ic)
                     showStringCandidates(emptyList(), isCangjie = false)
+                    updateAutoCapitalization()
+                    refreshKeyboardState()
                 } else {
+                    markLocalEdit(composing = true)
                     ic.setComposingText(englishBuffer.toString(), 1)
                     showStringCandidates(englishDict.suggest(englishBuffer.toString(), 6), isCangjie = false)
                 }
@@ -729,15 +816,28 @@ class CangVoiceInputMethodService : InputMethodService(),
                 }
             }
             else -> {
+                markLocalEdit()
                 val selected = ic.getSelectedText(0)
                 if (!selected.isNullOrEmpty()) {
                     ic.commitText("", 1)
                 } else {
                     ic.deleteSurroundingText(1, 0)
                 }
-                if (currentMode == InputMode.ENGLISH) updateAutoCapitalization()
+                prev1Token = null
+                prev2Token = null
+                if (currentMode == InputMode.ENGLISH) {
+                    updateAutoCapitalization()
+                    refreshKeyboardState()
+                }
                 if (lastCommittedChinese.isNotEmpty()) {
                     lastCommittedChinese = lastCommittedChinese.dropLast(1)
+                    if (currentMode == InputMode.CANGJIE && candidateScroll?.visibility == View.VISIBLE) {
+                        if (lastCommittedChinese.isEmpty()) {
+                            showStringCandidates(emptyList(), isCangjie = true)
+                        } else {
+                            showAssociationsIfAvailable()
+                        }
+                    }
                 }
             }
         }
@@ -751,8 +851,9 @@ class CangVoiceInputMethodService : InputMethodService(),
                 selectCangjieCandidate(top)
                 return
             } else {
-                commitToTargetOrTranslate(cangjieBuffer.toString())
-                ic.setComposingText("", 1)
+                val raw = cangjieBuffer.toString()
+                clearEditorComposing(ic)
+                commitToTargetOrTranslate(raw)
                 clearComposingBuffers()
                 return
             }
@@ -771,6 +872,7 @@ class CangVoiceInputMethodService : InputMethodService(),
             actionLabel = info?.actionLabel,
             preferSendInMultiline = prefs.enterSendsInMultiline
         )
+        markLocalEdit()
         val actionToPerform = decision.actionIdToPerform
         val handled = if (actionToPerform != null) {
             ic.performEditorAction(actionToPerform)
@@ -781,7 +883,11 @@ class CangVoiceInputMethodService : InputMethodService(),
             ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
             ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
         }
-        if (currentMode == InputMode.ENGLISH) updateAutoCapitalization()
+        resetSentenceContext()
+        if (currentMode == InputMode.ENGLISH) {
+            updateAutoCapitalization()
+            refreshKeyboardState()
+        }
     }
 
     private fun updateCangjieCandidates() {
@@ -791,6 +897,7 @@ class CangVoiceInputMethodService : InputMethodService(),
 
         // Show top segmented Chinese preview inline inside target app (true Gboard experience!)
         val composingPreview = candidates.firstOrNull()?.text ?: CangjieDictionary.codeToRadicals(stream)
+        markLocalEdit(composing = true)
         currentInputConnection?.setComposingText(composingPreview, 1)
 
         // Show radical hint badge (trimmed to last 8 radicals if stream is very long)
@@ -804,11 +911,15 @@ class CangVoiceInputMethodService : InputMethodService(),
 
     private fun selectCangjieCandidate(candidate: CangjieCandidate) {
         val ic = currentInputConnection ?: return
+        markLocalEdit()
         if (isTranslateOpen) {
-            ic.setComposingText("", 1)
+            clearEditorComposing(ic)
             commitToTargetOrTranslate(candidate.text)
         } else {
+            ic.beginBatchEdit()
             ic.commitText(candidate.text, 1)
+            ic.finishComposingText()
+            ic.endBatchEdit()
         }
         cangjieDict.recordSelection(candidate.text)
         recordLearnedToken(candidate.text)
@@ -826,19 +937,24 @@ class CangVoiceInputMethodService : InputMethodService(),
 
     private fun commitTopCangjieIfPending() {
         if (cangjieBuffer.isEmpty()) return
+        val ic = currentInputConnection
         val top = currentStreamCandidates.firstOrNull()
         if (top != null) {
+            markLocalEdit()
             if (isTranslateOpen) {
-                currentInputConnection?.setComposingText("", 1)
+                clearEditorComposing(ic)
                 commitToTargetOrTranslate(top.text)
             } else {
-                currentInputConnection?.commitText(top.text, 1)
+                ic?.beginBatchEdit()
+                ic?.commitText(top.text, 1)
+                ic?.finishComposingText()
+                ic?.endBatchEdit()
             }
             cangjieDict.recordSelection(top.text)
             recordLearnedToken(top.text)
             lastCommittedChinese = (lastCommittedChinese + top.text).takeLast(4)
         } else {
-            currentInputConnection?.setComposingText("", 1)
+            clearEditorComposing(ic)
         }
         cangjieBuffer.clear()
         currentStreamCandidates = emptyList()
@@ -959,14 +1075,27 @@ class CangVoiceInputMethodService : InputMethodService(),
                         lastCommittedChinese = (lastCommittedChinese + word).takeLast(4)
                         showAssociationsIfAvailable()
                     } else {
-                        commitToTargetOrTranslate("$word ")
+                        val ic = currentInputConnection
+                        if (isTranslateOpen) {
+                            clearEditorComposing(ic)
+                            commitToTargetOrTranslate("$word ")
+                        } else {
+                            markLocalEdit()
+                            ic?.beginBatchEdit()
+                            ic?.commitText("$word ", 1)
+                            ic?.finishComposingText()
+                            ic?.endBatchEdit()
+                        }
                         recordLearnedToken(word)
                         englishBuffer.clear()
                         val nextPreds = if (prefs.personalLearningEnabled && !isPasswordOrRestrictedField && !isTranslateOpen) {
                             personalLearner.predict(prev2Token, prev1Token, maxResults = 6)
                         } else emptyList()
                         showStringCandidates(nextPreds, isCangjie = false)
-                        if (!isTranslateOpen) updateAutoCapitalization()
+                        if (!isTranslateOpen) {
+                            updateAutoCapitalization()
+                            refreshKeyboardState()
+                        }
                     }
                 }
             }
@@ -985,11 +1114,27 @@ class CangVoiceInputMethodService : InputMethodService(),
         container.addView(sep)
     }
 
+    private fun clearEditorComposing(ic: android.view.inputmethod.InputConnection?) {
+        ic ?: return
+        markLocalEdit()
+        ic.beginBatchEdit()
+        ic.commitText("", 1)
+        ic.finishComposingText()
+        ic.endBatchEdit()
+    }
+
     private fun commitAllComposing() {
         val ic = currentInputConnection
         if (englishBuffer.isNotEmpty()) {
+            val word = englishBuffer.toString()
+            markLocalEdit()
             ic?.finishComposingText()
+            recordLearnedToken(word)
             englishBuffer.clear()
+        } else if (hasStreamingVoiceText) {
+            markLocalEdit()
+            ic?.finishComposingText()
+            hasStreamingVoiceText = false
         }
         if (cangjieBuffer.isNotEmpty()) {
             commitTopCangjieIfPending()
@@ -1009,10 +1154,20 @@ class CangVoiceInputMethodService : InputMethodService(),
 
     private fun moveCursor(step: Int) {
         val ic = currentInputConnection ?: return
+        // Finish any active English/Cangjie composing BEFORE moving cursor so next input never teleports back!
+        if (cangjieBuffer.isNotEmpty() || englishBuffer.isNotEmpty() || hasStreamingVoiceText) {
+            commitAllComposing()
+        }
+        resetSentenceContext()
+        markLocalEdit()
         val keyCode = if (step > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
         repeat(kotlin.math.abs(step)) {
             ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
             ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+        }
+        if (currentMode == InputMode.ENGLISH) {
+            updateAutoCapitalization()
+            refreshKeyboardState()
         }
     }
 
@@ -1080,6 +1235,7 @@ class CangVoiceInputMethodService : InputMethodService(),
 
     private fun finishStreamingVoiceIfNeeded() {
         if (hasStreamingVoiceText) {
+            markLocalEdit()
             currentInputConnection?.finishComposingText()
             hasStreamingVoiceText = false
         }
@@ -1131,7 +1287,7 @@ class CangVoiceInputMethodService : InputMethodService(),
 
         // If live streaming wrote partial text into composing span, clear it cleanly before committing final result
         if (hasStreamingVoiceText) {
-            ic.setComposingText("", 1)
+            clearEditorComposing(ic)
             hasStreamingVoiceText = false
         }
 
@@ -1272,6 +1428,7 @@ class CangVoiceInputMethodService : InputMethodService(),
             tvTranslateInput?.text = translateInputBuffer.toString()
             scheduleLiveTranslation(immediate = false)
         } else {
+            markLocalEdit()
             currentInputConnection?.commitText(text, 1)
         }
     }
