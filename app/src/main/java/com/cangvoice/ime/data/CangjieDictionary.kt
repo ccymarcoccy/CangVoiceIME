@@ -128,6 +128,20 @@ class CangjieDictionary(
             .take(maxResults)
     }
 
+    /**
+     * Resolves single codes OR continuous multi-character Cangjie streams (e.g. `onfvnd` -> `你好`).
+     */
+    fun lookupStream(rawStream: String, maxResults: Int = 36): List<CangjieCandidate> {
+        ensureLoaded()
+        return CangjieStreamSegmenter.resolveCandidates(
+            rawStream = rawStream,
+            lookupExact = { code -> lookup(code, maxResults = 16) },
+            assocLookup = { prev -> assocMap[prev].orEmpty() },
+            userFreq = { ch -> userFreq[ch] ?: 0 },
+            maxResults = maxResults
+        )
+    }
+
     fun getAssociations(committedContext: String, maxResults: Int = 14): List<String> {
         if (committedContext.isEmpty()) return emptyList()
         ensureLoaded()

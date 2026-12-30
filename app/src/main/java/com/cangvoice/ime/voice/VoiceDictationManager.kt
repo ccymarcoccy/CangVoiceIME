@@ -129,7 +129,7 @@ class VoiceDictationManager(
                     }
                     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
                         isActive = false
-                        listener.onErrorMessage("麥克風權限未開啟，請前往「倉語輸入」設定頁授權", fatal = true)
+                        listener.onErrorMessage("麥克風權限未開啟，請前往「倉語輸入法」設定頁授權", fatal = true)
                         listener.onListeningStateChanged(false, currentLanguageTag)
                     }
                     SpeechRecognizer.ERROR_NETWORK,

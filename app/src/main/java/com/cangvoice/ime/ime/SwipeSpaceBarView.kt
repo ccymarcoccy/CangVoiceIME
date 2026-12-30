@@ -218,36 +218,27 @@ class SwipeSpaceBarView @JvmOverloads constructor(
             else -> currentMode.badgeLabel
         }
 
-        textPaint.textSize = sp(if (isCursorMode) 13.5f else 14f)
+        textPaint.textSize = sp(if (isCursorMode) 13.5f else 15f)
+        textPaint.isFakeBoldText = isCursorMode || pillFlash > 0.25f
         val textMetrics = textPaint.fontMetrics
         val baseline = centerY - (textMetrics.ascent + textMetrics.descent) / 2f
 
-        val pillHalfW = (textPaint.measureText(label) / 2f + 16f * density).coerceAtLeast(38f * density)
-        val pillHalfH = (rect.height() * 0.34f).coerceAtMost(15f * density)
-        pillRect.set(
-            centerX + visualShift - pillHalfW,
-            centerY - pillHalfH,
-            centerX + visualShift + pillHalfW,
-            centerY + pillHalfH
-        )
-
-        if (!isCursorMode) {
-            pillPaint.color = blendColors(palette.pillBg, palette.accentBg, pillFlash * 0.65f)
+        if (!isCursorMode && pillFlash > 0.02f) {
+            val pillHalfW = (textPaint.measureText(label) / 2f + 16f * density).coerceAtLeast(38f * density)
+            val pillHalfH = (rect.height() * 0.34f).coerceAtMost(15f * density)
+            pillRect.set(
+                centerX + visualShift - pillHalfW,
+                centerY - pillHalfH,
+                centerX + visualShift + pillHalfW,
+                centerY + pillHalfH
+            )
+            pillPaint.color = palette.pillBg
+            pillPaint.alpha = (pillFlash * 230).toInt().coerceIn(0, 255)
             canvas.drawRoundRect(pillRect, pillHalfH, pillHalfH, pillPaint)
         }
 
-        textPaint.color = palette.pillText
+        textPaint.color = if (isCursorMode || pillFlash > 0.25f) palette.pillText else palette.keyText
         canvas.drawText(label, centerX + visualShift, baseline, textPaint)
-
-        if (!isCursorMode) {
-            chevronPaint.textSize = sp(16f)
-            chevronPaint.color = palette.subText
-            chevronPaint.alpha = 155
-            val cMetrics = chevronPaint.fontMetrics
-            val cBase = centerY - (cMetrics.ascent + cMetrics.descent) / 2f
-            canvas.drawText("‹", rect.left + 16f * density, cBase, chevronPaint)
-            canvas.drawText("›", rect.right - 16f * density, cBase, chevronPaint)
-        }
     }
 
     private fun blendColors(c1: Int, c2: Int, ratio: Float): Int {

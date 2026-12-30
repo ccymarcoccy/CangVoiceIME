@@ -35,14 +35,20 @@ class AppUpdater(private val context: Context) {
     fun checkForUpdate(currentVersion: String, feedUrl: String, callback: CheckCallback) {
         val urlStr = feedUrl.trim()
         if (urlStr.isEmpty()) {
-            callback.onError("尚未設定更新網址（請先設定 GitHub Releases 或自訂更新來源）")
+            callback.onError("尚未設定更新網址（請先設定更新來源）")
             return
+        }
+        val fetchUrl = if (urlStr.contains("raw.githubusercontent.com")) {
+            val sep = if (urlStr.contains("?")) "&" else "?"
+            "$urlStr${sep}t=${System.currentTimeMillis()}"
+        } else {
+            urlStr
         }
 
         Thread {
             var conn: HttpURLConnection? = null
             try {
-                conn = openFollowingRedirects(urlStr, accept = "application/vnd.github+json, application/json")
+                conn = openFollowingRedirects(fetchUrl, accept = "application/vnd.github+json, application/json")
                 val code = conn.responseCode
                 if (code == 404) {
                     mainHandler.post { callback.onError("未搵到發佈版本（404），請確認更新網址是否已發佈 Release") }

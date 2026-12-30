@@ -83,7 +83,7 @@ class PrefsManager(context: Context) {
         set(value) = prefs.edit().putString(KEY_KEYCAP_LAYOUT, value).apply()
 
     var showNumberRow: Boolean
-        get() = prefs.getBoolean(KEY_SHOW_NUMBER_ROW, false)
+        get() = prefs.getBoolean(KEY_SHOW_NUMBER_ROW, true)
         set(value) = prefs.edit().putBoolean(KEY_SHOW_NUMBER_ROW, value).apply()
 
     fun getToolbarItems(): List<com.cangvoice.ime.model.ToolbarItemState> =

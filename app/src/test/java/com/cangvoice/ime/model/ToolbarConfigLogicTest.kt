@@ -9,29 +9,33 @@ class ToolbarConfigLogicTest {
     @Test
     fun serializesReordersAndPreservesVisibility() {
         var items = ToolbarConfigLogic.defaultItems()
-        // Move clipboard (idx 1) to first position
+        assertEquals(7, items.size)
+        // Move clipboard (idx 3) to first position
+        items = ToolbarConfigLogic.moveUp(items, 3)
+        items = ToolbarConfigLogic.moveUp(items, 2)
         items = ToolbarConfigLogic.moveUp(items, 1)
         assertEquals(ToolbarConfigLogic.ID_CLIPBOARD, items[0].id)
 
-        // Enable emoji and move it up twice
-        val emojiIdx = items.indexOfFirst { it.id == ToolbarConfigLogic.ID_EMOJI }
-        items = ToolbarConfigLogic.toggleVisibility(items, emojiIdx)
-        items = ToolbarConfigLogic.moveUp(items, emojiIdx)
+        // Hide GIF and confirm persistence
+        val gifIdx = items.indexOfFirst { it.id == ToolbarConfigLogic.ID_GIF }
+        items = ToolbarConfigLogic.toggleVisibility(items, gifIdx)
 
         val serialized = ToolbarConfigLogic.serialize(items)
         val restored = ToolbarConfigLogic.parse(serialized)
         assertEquals(items.map { it.id }, restored.map { it.id })
-        assertTrue(restored.first { it.id == ToolbarConfigLogic.ID_EMOJI }.visible)
+        assertFalse(restored.first { it.id == ToolbarConfigLogic.ID_GIF }.visible)
     }
 
     @Test
-    fun appendsMissingItemsOnUpgrade() {
+    fun migratesLegacyIdsAndAppendsMissingItems() {
         val partial = ToolbarConfigLogic.parse("stickers:1,settings:0")
-        assertEquals(ToolbarConfigLogic.ID_STICKERS, partial[0].id)
-        assertEquals(ToolbarConfigLogic.ID_SETTINGS, partial[1].id)
+        assertEquals(ToolbarConfigLogic.ID_GIF, partial[0].id)
+        assertEquals(ToolbarConfigLogic.ID_MENU, partial[1].id)
         assertFalse(partial[1].visible)
+        assertTrue(partial.any { it.id == ToolbarConfigLogic.ID_MIC })
         assertTrue(partial.any { it.id == ToolbarConfigLogic.ID_CLIPBOARD })
         assertTrue(partial.any { it.id == ToolbarConfigLogic.ID_RESIZE })
         assertTrue(partial.any { it.id == ToolbarConfigLogic.ID_EMOJI })
+        assertTrue(partial.any { it.id == ToolbarConfigLogic.ID_UNDO })
     }
 }

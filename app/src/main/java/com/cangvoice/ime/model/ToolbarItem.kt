@@ -2,7 +2,8 @@ package com.cangvoice.ime.model
 
 /**
  * Defines a reorderable / toggleable shortcut item on the top keyboard toolbar.
- * The Mic button stays pinned on the right edge (matching Gboard).
+ * Matches the 7-slot Gboard reference layout by default; every item can be reordered
+ * or toggled on/off in Settings -> 自訂上方工具列次序.
  */
 data class ToolbarItemState(
     val id: String,
@@ -11,27 +12,36 @@ data class ToolbarItemState(
 )
 
 object ToolbarConfigLogic {
-    const val ID_SETTINGS = "settings"
-    const val ID_CLIPBOARD = "clipboard"
+    const val ID_MENU = "menu"
     const val ID_RESIZE = "resize"
-    const val ID_STICKERS = "stickers"
+    const val ID_MIC = "mic"
+    const val ID_CLIPBOARD = "clipboard"
     const val ID_EMOJI = "emoji"
+    const val ID_GIF = "gif"
+    const val ID_UNDO = "undo"
+
+    // Legacy IDs migrated seamlessly
+    private const val LEGACY_SETTINGS = "settings"
+    private const val LEGACY_STICKERS = "stickers"
 
     private val LABEL_MAP = mapOf(
-        ID_SETTINGS to "設定（齒輪）",
-        ID_CLIPBOARD to "剪貼簿",
+        ID_MENU to "四格選單（設定）",
         ID_RESIZE to "調校大細高低",
-        ID_STICKERS to "貼圖 / Gboard",
-        ID_EMOJI to "Emoji"
+        ID_MIC to "語音聽寫",
+        ID_CLIPBOARD to "剪貼簿",
+        ID_EMOJI to "Emoji",
+        ID_GIF to "GIF / 貼圖",
+        ID_UNDO to "還原原字（圓鈕）"
     )
 
     fun defaultItems(): List<ToolbarItemState> = listOf(
-        ToolbarItemState(ID_SETTINGS, LABEL_MAP.getValue(ID_SETTINGS), visible = true),
-        ToolbarItemState(ID_CLIPBOARD, LABEL_MAP.getValue(ID_CLIPBOARD), visible = true),
+        ToolbarItemState(ID_MENU, LABEL_MAP.getValue(ID_MENU), visible = true),
         ToolbarItemState(ID_RESIZE, LABEL_MAP.getValue(ID_RESIZE), visible = true),
-        ToolbarItemState(ID_STICKERS, LABEL_MAP.getValue(ID_STICKERS), visible = true),
-        // Bottom-left already has the dedicated Emoji pill, so hidden by default on top bar
-        ToolbarItemState(ID_EMOJI, LABEL_MAP.getValue(ID_EMOJI), visible = false)
+        ToolbarItemState(ID_MIC, LABEL_MAP.getValue(ID_MIC), visible = true),
+        ToolbarItemState(ID_CLIPBOARD, LABEL_MAP.getValue(ID_CLIPBOARD), visible = true),
+        ToolbarItemState(ID_EMOJI, LABEL_MAP.getValue(ID_EMOJI), visible = true),
+        ToolbarItemState(ID_GIF, LABEL_MAP.getValue(ID_GIF), visible = true),
+        ToolbarItemState(ID_UNDO, LABEL_MAP.getValue(ID_UNDO), visible = true)
     )
 
     fun serialize(items: List<ToolbarItemState>): String =
@@ -43,14 +53,18 @@ object ToolbarConfigLogic {
         val seen = mutableSetOf<String>()
         raw.split(",").forEach { token ->
             val parts = token.split(":")
-            val id = parts.getOrNull(0)?.trim().orEmpty()
+            val rawId = parts.getOrNull(0)?.trim().orEmpty()
+            val id = when (rawId) {
+                LEGACY_SETTINGS -> ID_MENU
+                LEGACY_STICKERS -> ID_GIF
+                else -> rawId
+            }
             val label = LABEL_MAP[id] ?: return@forEach
             if (seen.add(id)) {
                 val visible = parts.getOrNull(1) != "0"
                 parsed.add(ToolbarItemState(id, label, visible))
             }
         }
-        // Append any missing known items so upgrades never lose new shortcuts
         defaultItems().forEach { def ->
             if (seen.add(def.id)) parsed.add(def)
         }

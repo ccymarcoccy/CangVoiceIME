@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.util.AttributeSet
@@ -13,17 +15,20 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.PopupWindow
 import android.widget.TextView
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.DrawableCompat
+import com.cangvoice.ime.R
 import com.cangvoice.ime.data.CangjieDictionary
 import com.cangvoice.ime.model.InputMode
 import com.cangvoice.ime.model.KeycapLayout
 
 /**
- * High-performance custom-drawn keyboard surface covering:
- * - Cangjie (3 selectable keycap layouts: Radical primary, English primary, Radical only)
- * - English (QWERTY with Shift / CapsLock + repeat backspace)
- * - Optional top 1–0 number row for Cangjie & English modes
- * - Number (3x4 big numpad with common math keys + toggle to full punctuation/symbol page)
- * - Dynamic KeyboardPalette theming and live font scaling
+ * Custom-drawn keyboard surface matching the user's Gboard Cangjie reference screenshot:
+ * - Full-size pure white 1–0 number row (ON by default)
+ * - Clean Cangjie radicals with lowercase bold top-right English letter hints
+ * - Outlined Shift arrow (long-press in Cangjie inserts wildcard `*`) & outlined Backspace
+ * - 3x4 Number pad & full punctuation symbol page
+ * - Rounded Gboard floating key preview bubble
  */
 class KeyboardCanvasView @JvmOverloads constructor(
     context: Context,
@@ -35,6 +40,7 @@ class KeyboardCanvasView @JvmOverloads constructor(
         fun onKeyText(text: String)
         fun onBackspace()
         fun onShiftToggle(doubleTap: Boolean)
+        fun onShiftLongPressWildcard()
         fun onToggleSymbolPage()
         fun onHaptic(strong: Boolean)
     }
@@ -65,10 +71,11 @@ class KeyboardCanvasView @JvmOverloads constructor(
     private var shiftState: Int = 0
     private var fontScale: Float = 1.0f
     private var keycapLayout: KeycapLayout = KeycapLayout.RADICAL_PRIMARY
-    private var showNumberRow: Boolean = false
+    private var showNumberRow: Boolean = true
 
     private val laidOutKeys = mutableListOf<LaidOutKey>()
     private var activeKey: LaidOutKey? = null
+    private var shiftLongPressed = false
     private var lastShiftTapMs = 0L
 
     private val density = resources.displayMetrics.density
@@ -83,7 +90,11 @@ class KeyboardCanvasView @JvmOverloads constructor(
     }
     private val subTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.RIGHT
+        isFakeBoldText = true
     }
+
+    private val shiftIcon: Drawable? = ContextCompat.getDrawable(context, R.drawable.ic_shift_outline)?.mutate()
+    private val backspaceIcon: Drawable? = ContextCompat.getDrawable(context, R.drawable.ic_backspace_outline)?.mutate()
 
     private val repeatHandler = Handler(Looper.getMainLooper())
     private val repeatBackspace = object : Runnable {
@@ -94,6 +105,14 @@ class KeyboardCanvasView @JvmOverloads constructor(
                 listener?.onHaptic(strong = false)
                 repeatHandler.postDelayed(this, 55L)
             }
+        }
+    }
+    private val shiftLongPressRunnable = Runnable {
+        val k = activeKey ?: return@Runnable
+        if (k.def.kind == KeyKind.SHIFT && mode == InputMode.CANGJIE) {
+            shiftLongPressed = true
+            listener?.onHaptic(strong = true)
+            listener?.onShiftLongPressWildcard()
         }
     }
 
@@ -135,10 +154,10 @@ class KeyboardCanvasView @JvmOverloads constructor(
 
     private fun cangjieKey(c: Char): KeyDef {
         val rad = CangjieDictionary.RADICAL_MAP[c] ?: c.toString()
-        val eng = c.uppercaseChar().toString()
+        val eng = c.toString() // Lowercase matching reference screenshot!
         return when (keycapLayout) {
             KeycapLayout.RADICAL_PRIMARY -> KeyDef(label = rad, output = c.toString(), subLabel = eng)
-            KeycapLayout.ENGLISH_PRIMARY -> KeyDef(label = eng, output = c.toString(), subLabel = rad)
+            KeycapLayout.ENGLISH_PRIMARY -> KeyDef(label = eng.uppercase(), output = c.toString(), subLabel = rad)
             KeycapLayout.RADICAL_ONLY -> KeyDef(label = rad, output = c.toString(), subLabel = null)
         }
     }
@@ -167,32 +186,27 @@ class KeyboardCanvasView @JvmOverloads constructor(
         return when (mode) {
             InputMode.CANGJIE -> optionalDigit + listOf(
                 listOf('q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p').map(::cangjieKey),
-                listOf(KeyDef("", kind = KeyKind.SPACER, weight = 0.45f)) +
+                listOf(KeyDef("", kind = KeyKind.SPACER, weight = 0.5f)) +
                     listOf('a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l').map(::cangjieKey) +
-                    listOf(KeyDef("", kind = KeyKind.SPACER, weight = 0.45f)),
+                    listOf(KeyDef("", kind = KeyKind.SPACER, weight = 0.5f)),
                 listOf(
-                    KeyDef("＊", output = "*", subLabel = "萬用", kind = KeyKind.SPECIAL, weight = 1.3f)
+                    KeyDef("", kind = KeyKind.SHIFT, weight = 1.48f)
                 ) + listOf('z', 'x', 'c', 'v', 'b', 'n', 'm').map(::cangjieKey) + listOf(
-                    KeyDef("⌫", kind = KeyKind.BACKSPACE, weight = 1.5f)
+                    KeyDef("", kind = KeyKind.BACKSPACE, weight = 1.48f)
                 )
             )
 
             InputMode.ENGLISH -> {
                 val up = shiftState > 0
                 fun ch(c: String) = KeyDef(if (up) c.uppercase() else c, if (up) c.uppercase() else c)
-                val shiftLabel = when (shiftState) {
-                    2 -> "⇪"
-                    1 -> "⬆"
-                    else -> "⇧"
-                }
                 optionalDigit + listOf(
                     listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p").map(::ch),
-                    listOf(KeyDef("", kind = KeyKind.SPACER, weight = 0.45f)) +
+                    listOf(KeyDef("", kind = KeyKind.SPACER, weight = 0.5f)) +
                         listOf("a", "s", "d", "f", "g", "h", "j", "k", "l").map(::ch) +
-                        listOf(KeyDef("", kind = KeyKind.SPACER, weight = 0.45f)),
-                    listOf(KeyDef(shiftLabel, kind = KeyKind.SHIFT, weight = 1.45f)) +
+                        listOf(KeyDef("", kind = KeyKind.SPACER, weight = 0.5f)),
+                    listOf(KeyDef("", kind = KeyKind.SHIFT, weight = 1.48f)) +
                         listOf("z", "x", "c", "v", "b", "n", "m").map(::ch) +
-                        listOf(KeyDef("⌫", kind = KeyKind.BACKSPACE, weight = 1.45f))
+                        listOf(KeyDef("", kind = KeyKind.BACKSPACE, weight = 1.48f))
                 )
             }
 
@@ -216,7 +230,7 @@ class KeyboardCanvasView @JvmOverloads constructor(
                     KeyDef("7", weight = 1.15f),
                     KeyDef("8", weight = 1.15f),
                     KeyDef("9", weight = 1.15f),
-                    KeyDef("⌫", kind = KeyKind.BACKSPACE, weight = 0.85f)
+                    KeyDef("", kind = KeyKind.BACKSPACE, weight = 0.85f)
                 ),
                 listOf(
                     KeyDef("符號", kind = KeyKind.SYMBOL_TOGGLE, weight = 0.85f),
@@ -235,21 +249,16 @@ class KeyboardCanvasView @JvmOverloads constructor(
 
         val rows = buildRows()
         val rowCount = rows.size
-        val hGap = 4.5f * density
-        val vGap = 7f * density
+        val hGap = 5f * density
+        val vGap = 7.5f * density
         val padH = 4f * density
-        val padV = 5f * density
+        val padV = 4f * density
 
-        val hasCompactTopRow = showNumberRow && mode != InputMode.NUMBER
-        val rowWeights = rows.mapIndexed { idx, _ ->
-            if (hasCompactTopRow && idx == 0) 0.78f else 1.0f
-        }
-        val totalRowWeight = rowWeights.sum()
         val usableH = h - padV * 2 - vGap * (rowCount - 1)
-
+        val rowHeight = usableH / rowCount
         var top = padV
-        rows.forEachIndexed { rIdx, row ->
-            val rowHeight = usableH * (rowWeights[rIdx] / totalRowWeight)
+
+        for (row in rows) {
             val totalWeight = row.sumOf { it.weight.toDouble() }.toFloat()
             val availW = w - padH * 2
             var cursorX = padH
@@ -268,7 +277,7 @@ class KeyboardCanvasView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         shadowPaint.color = palette.shadow
-        val corner = 8.5f * density
+        val corner = 7.5f * density
         val isNumpad = mode == InputMode.NUMBER && !showSymbolSubpage
 
         for (item in laidOutKeys) {
@@ -276,67 +285,90 @@ class KeyboardCanvasView @JvmOverloads constructor(
             val def = item.def
             val r = item.bounds
 
+            // Pure white keys for BOTH number row & letter rows (exact screenshot match!)
             val bgColor = when {
-                def.kind == KeyKind.SHIFT && shiftState > 0 ->
+                def.kind == KeyKind.SHIFT && shiftState > 0 && mode == InputMode.ENGLISH ->
                     if (isPressed) palette.accentPressed else palette.accentBg
-                def.isDigitRow ->
-                    if (isPressed) palette.specialPressed else palette.specialBg
                 def.kind == KeyKind.NORMAL ->
                     if (isPressed) palette.keyPressed else palette.keyBg
                 else ->
                     if (isPressed) palette.specialPressed else palette.specialBg
             }
 
-            // Full pill radius on Gboard numpad special keys / Shift / Backspace; 8.5dp on letter keys
             val keyCorner = if (isNumpad && def.kind == KeyKind.NORMAL) {
                 (r.height() * 0.42f).coerceAtMost(24f * density)
             } else {
                 corner
             }
 
-            if (palette.shadow != 0) {
+            if (palette.shadow != 0 && def.kind == KeyKind.NORMAL) {
                 canvas.drawRoundRect(
-                    r.left, r.top + 1.1f * density, r.right, r.bottom + 1.1f * density,
+                    r.left, r.top + 1.0f * density, r.right, r.bottom + 1.0f * density,
                     keyCorner, keyCorner, shadowPaint
                 )
             }
             keyPaint.color = bgColor
             canvas.drawRoundRect(r, keyCorner, keyCorner, keyPaint)
 
-            mainTextPaint.color = if (def.kind == KeyKind.SHIFT && shiftState > 0) {
-                palette.accentText
-            } else {
-                palette.keyText
+            // Draw crisp outlined vector icons for Shift & Backspace
+            if (def.kind == KeyKind.SHIFT) {
+                shiftIcon?.let { d ->
+                    val iconTint = if (shiftState > 0 && mode == InputMode.ENGLISH) palette.accentText else palette.keyText
+                    DrawableCompat.setTint(d, iconTint)
+                    val s = (22f * density * fontScale.coerceAtMost(1.15f)).toInt()
+                    val cx = r.centerX().toInt()
+                    val cy = r.centerY().toInt()
+                    d.setBounds(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2)
+                    d.draw(canvas)
+                }
+                if (mode == InputMode.CANGJIE) {
+                    subTextPaint.color = palette.subText
+                    subTextPaint.alpha = 130
+                    subTextPaint.textSize = sp(8.5f)
+                    canvas.drawText("＊", r.right - 4.5f * density, r.top + 11f * density, subTextPaint)
+                    subTextPaint.alpha = 255
+                }
+                continue
             }
+
+            if (def.kind == KeyKind.BACKSPACE) {
+                backspaceIcon?.let { d ->
+                    DrawableCompat.setTint(d, palette.keyText)
+                    val s = (23f * density * fontScale.coerceAtMost(1.15f)).toInt()
+                    val cx = r.centerX().toInt()
+                    val cy = r.centerY().toInt()
+                    d.setBounds(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2)
+                    d.draw(canvas)
+                }
+                continue
+            }
+
+            mainTextPaint.color = palette.keyText
             mainTextPaint.isFakeBoldText = isNumpad && def.kind == KeyKind.NORMAL
 
             val textSizeSp = when {
-                def.isDigitRow -> 15.5f
+                def.isDigitRow -> 21f
                 isNumpad && def.kind == KeyKind.NORMAL -> 22f
                 def.label.length >= 2 && def.kind != KeyKind.NORMAL -> 13f
                 def.label.length >= 2 -> 15f
-                mode == InputMode.CANGJIE && def.kind == KeyKind.NORMAL && keycapLayout == KeycapLayout.RADICAL_ONLY -> 20.5f
-                mode == InputMode.CANGJIE && def.kind == KeyKind.NORMAL -> 18.5f
-                else -> 20f
+                mode == InputMode.CANGJIE && def.kind == KeyKind.NORMAL && keycapLayout == KeycapLayout.RADICAL_ONLY -> 21f
+                mode == InputMode.CANGJIE && def.kind == KeyKind.NORMAL -> 18f
+                else -> 21f
             }
             mainTextPaint.textSize = sp(textSizeSp * fontScale)
             val fm = mainTextPaint.fontMetrics
-            val yOffset = if (mode == InputMode.CANGJIE && def.subLabel != null) 2f * density else 0f
+            val yOffset = if (mode == InputMode.CANGJIE && def.subLabel != null) 2.5f * density else 0f
+            val xOffset = if (mode == InputMode.CANGJIE && def.subLabel != null) -1.5f * density else 0f
             val baseline = r.centerY() + yOffset - (fm.ascent + fm.descent) / 2f
-            canvas.drawText(def.label, r.centerX(), baseline, mainTextPaint)
+            canvas.drawText(def.label, r.centerX() + xOffset, baseline, mainTextPaint)
 
             if (def.subLabel != null) {
                 subTextPaint.color = palette.subText
-                val subSp = when {
-                    def.subLabel.length > 1 -> 8f
-                    keycapLayout == KeycapLayout.ENGLISH_PRIMARY -> 10.5f
-                    else -> 9.5f
-                }
-                subTextPaint.textSize = sp(subSp * fontScale.coerceAtMost(1.2f))
+                subTextPaint.textSize = sp(10.5f * fontScale.coerceAtMost(1.2f))
                 canvas.drawText(
                     def.subLabel,
                     r.right - 3.5f * density,
-                    r.top + 11f * density * fontScale.coerceAtMost(1.15f),
+                    r.top + 11.5f * density * fontScale.coerceAtMost(1.12f),
                     subTextPaint
                 )
             }
@@ -346,16 +378,23 @@ class KeyboardCanvasView @JvmOverloads constructor(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                shiftLongPressed = false
                 val hit = findNearestKey(event.x, event.y)
                 activeKey = hit
                 if (hit != null) {
                     listener?.onHaptic(strong = false)
-                    if (hit.def.kind == KeyKind.BACKSPACE) {
-                        listener?.onBackspace()
-                        repeatHandler.removeCallbacks(repeatBackspace)
-                        repeatHandler.postDelayed(repeatBackspace, 380L)
-                    } else if (hit.def.kind == KeyKind.NORMAL) {
-                        showPopup(hit)
+                    when (hit.def.kind) {
+                        KeyKind.BACKSPACE -> {
+                            listener?.onBackspace()
+                            repeatHandler.removeCallbacks(repeatBackspace)
+                            repeatHandler.postDelayed(repeatBackspace, 380L)
+                        }
+                        KeyKind.SHIFT -> {
+                            repeatHandler.removeCallbacks(shiftLongPressRunnable)
+                            repeatHandler.postDelayed(shiftLongPressRunnable, 480L)
+                        }
+                        KeyKind.NORMAL -> showPopup(hit)
+                        else -> Unit
                     }
                 }
                 invalidate()
@@ -366,6 +405,7 @@ class KeyboardCanvasView @JvmOverloads constructor(
                 val hit = findNearestKey(event.x, event.y)
                 if (hit != activeKey) {
                     repeatHandler.removeCallbacks(repeatBackspace)
+                    repeatHandler.removeCallbacks(shiftLongPressRunnable)
                     activeKey = hit
                     if (hit != null && hit.def.kind == KeyKind.NORMAL) {
                         showPopup(hit)
@@ -379,6 +419,7 @@ class KeyboardCanvasView @JvmOverloads constructor(
 
             MotionEvent.ACTION_UP -> {
                 repeatHandler.removeCallbacks(repeatBackspace)
+                repeatHandler.removeCallbacks(shiftLongPressRunnable)
                 dismissPopup()
                 val released = activeKey
                 activeKey = null
@@ -386,10 +427,12 @@ class KeyboardCanvasView @JvmOverloads constructor(
                     when (released.def.kind) {
                         KeyKind.NORMAL, KeyKind.SPECIAL -> listener?.onKeyText(released.def.output)
                         KeyKind.SHIFT -> {
-                            val now = System.currentTimeMillis()
-                            val isDouble = (now - lastShiftTapMs) < 350L
-                            lastShiftTapMs = now
-                            listener?.onShiftToggle(isDouble)
+                            if (!shiftLongPressed) {
+                                val now = System.currentTimeMillis()
+                                val isDouble = (now - lastShiftTapMs) < 350L
+                                lastShiftTapMs = now
+                                listener?.onShiftToggle(isDouble)
+                            }
                         }
                         KeyKind.SYMBOL_TOGGLE -> listener?.onToggleSymbolPage()
                         KeyKind.BACKSPACE, KeyKind.SPACER -> Unit
@@ -401,6 +444,7 @@ class KeyboardCanvasView @JvmOverloads constructor(
 
             MotionEvent.ACTION_CANCEL -> {
                 repeatHandler.removeCallbacks(repeatBackspace)
+                repeatHandler.removeCallbacks(shiftLongPressRunnable)
                 dismissPopup()
                 activeKey = null
                 invalidate()
@@ -432,7 +476,7 @@ class KeyboardCanvasView @JvmOverloads constructor(
                 elevation = 8f * density
             }
             popupText = tv
-            popupWindow = PopupWindow(tv, (48f * density).toInt(), (52f * density).toInt(), false).apply {
+            popupWindow = PopupWindow(tv, (48f * density).toInt(), (54f * density).toInt(), false).apply {
                 isTouchable = false
                 isClippingEnabled = false
             }
@@ -441,7 +485,7 @@ class KeyboardCanvasView @JvmOverloads constructor(
         popupText?.apply {
             text = key.def.label
             setTextColor(palette.keyText)
-            background = android.graphics.drawable.GradientDrawable().apply {
+            background = GradientDrawable().apply {
                 setColor(palette.popupBg)
                 cornerRadius = 14f * density
             }
@@ -470,6 +514,7 @@ class KeyboardCanvasView @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         repeatHandler.removeCallbacks(repeatBackspace)
+        repeatHandler.removeCallbacks(shiftLongPressRunnable)
         dismissPopup()
     }
 }

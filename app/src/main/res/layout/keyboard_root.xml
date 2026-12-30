@@ -13,22 +13,23 @@
         android:background="@color/kb_bg"
         android:orientation="vertical">
 
-        <!-- Seamless Gboard Material You top toolbar -->
+        <!-- Full-width 7-slot evenly-spaced Gboard toolbar (all user-reorderable!) -->
         <LinearLayout
             android:id="@+id/toolbarRow"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="48dp"
             android:background="@color/kb_toolbar_bg"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="6dp"
-            android:paddingEnd="6dp">
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp">
 
             <!-- Cangjie composing code badge -->
             <TextView
                 android:id="@+id/composingBadge"
                 android:layout_width="wrap_content"
                 android:layout_height="28dp"
+                android:layout_marginStart="4dp"
                 android:layout_marginEnd="6dp"
                 android:background="@color/kb_space_pill"
                 android:gravity="center"
@@ -56,7 +57,7 @@
                     android:orientation="horizontal" />
             </HorizontalScrollView>
 
-            <!-- Dynamic user-ordered toolbar strip (reordered in Settings -> 自訂頂部工具列次序) -->
+            <!-- Dynamic user-ordered 7-slot toolbar -->
             <LinearLayout
                 android:id="@+id/quickActionsBar"
                 android:layout_width="0dp"
@@ -67,17 +68,18 @@
 
                 <LinearLayout
                     android:id="@+id/toolbarIconsContainer"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
                     android:layout_height="match_parent"
+                    android:layout_weight="1"
                     android:gravity="center_vertical"
                     android:orientation="horizontal" />
 
-                <!-- One-tap quick paste chip (appears when new text is copied) -->
+                <!-- One-tap quick paste chip (appears temporarily when new text is copied) -->
                 <TextView
                     android:id="@+id/btnQuickPaste"
                     android:layout_width="wrap_content"
                     android:layout_height="28dp"
-                    android:layout_marginStart="6dp"
+                    android:layout_marginEnd="4dp"
                     android:background="@color/kb_space_pill"
                     android:ellipsize="end"
                     android:gravity="center"
@@ -89,38 +91,7 @@
                     android:textSize="12sp"
                     android:textStyle="bold"
                     android:visibility="gone" />
-
-                <!-- One-tap revert punctuation button (shown after voice punctuation fires) -->
-                <TextView
-                    android:id="@+id/btnRevertVoice"
-                    android:layout_width="wrap_content"
-                    android:layout_height="28dp"
-                    android:layout_marginStart="6dp"
-                    android:background="@color/kb_chip_bg"
-                    android:drawableStart="@drawable/ic_undo"
-                    android:drawablePadding="3dp"
-                    android:drawableTint="@color/kb_chip_text"
-                    android:gravity="center"
-                    android:paddingStart="8dp"
-                    android:paddingEnd="10dp"
-                    android:text="@string/voice_revert"
-                    android:textColor="@color/kb_chip_text"
-                    android:textSize="12sp"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
             </LinearLayout>
-
-            <!-- Gboard-style pinned Mic button on far right -->
-            <ImageButton
-                android:id="@+id/btnMic"
-                android:layout_width="38dp"
-                android:layout_height="38dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:contentDescription="語音輸入"
-                android:padding="7dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_mic"
-                android:tint="@color/kb_icon_tint" />
         </LinearLayout>
 
         <!-- Main swappable body area (Keyboard / Voice / Emoji / Clipboard / Resize) -->
@@ -140,47 +111,110 @@
                 <com.cangvoice.ime.ime.KeyboardCanvasView
                     android:id="@+id/keyboardCanvas"
                     android:layout_width="match_parent"
-                    android:layout_height="174dp" />
+                    android:layout_height="214dp" />
 
-                <!-- Gboard pill bottom row preserving signature SwipeSpaceBar -->
+                <!-- Exact screenshot Row 5: [?123 pill] [😊/，] [ 倉頡 SwipeSpaceBar ] [ 。 ] [ ↵ pill ] -->
                 <LinearLayout
                     android:id="@+id/bottomRow"
                     android:layout_width="match_parent"
-                    android:layout_height="50dp"
+                    android:layout_height="52dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:paddingStart="5dp"
                     android:paddingEnd="5dp">
 
-                    <ImageButton
-                        android:id="@+id/btnEmojiBottom"
-                        android:layout_width="52dp"
-                        android:layout_height="42dp"
+                    <!-- Left pill: ?123 / 倉頡 -->
+                    <TextView
+                        android:id="@+id/btnMode123"
+                        android:layout_width="56dp"
+                        android:layout_height="44dp"
+                        android:layout_marginEnd="4dp"
                         android:background="@color/kb_key_special_bg"
-                        android:contentDescription="Emoji"
-                        android:padding="9dp"
-                        android:scaleType="centerInside"
-                        android:src="@drawable/ic_emoji"
-                        android:tint="@color/kb_key_text" />
+                        android:gravity="center"
+                        android:text="\?123"
+                        android:textColor="@color/kb_key_text"
+                        android:textSize="14sp" />
 
+                    <!-- Smile + comma key (tap = ， / , ; long-press = Emoji panel) -->
+                    <LinearLayout
+                        android:id="@+id/btnEmojiComma"
+                        android:layout_width="42dp"
+                        android:layout_height="44dp"
+                        android:layout_marginEnd="3dp"
+                        android:background="@color/kb_key_special_bg"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:orientation="vertical">
+
+                        <ImageView
+                            android:id="@+id/ivEmojiCommaIcon"
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:contentDescription="Emoji"
+                            android:src="@drawable/ic_emoji"
+                            android:tint="@color/kb_key_text" />
+
+                        <TextView
+                            android:id="@+id/tvEmojiCommaChar"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:includeFontPadding="false"
+                            android:text="，"
+                            android:textColor="@color/kb_key_text"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <!-- Signature wide pure-white Swipe Spacebar -->
                     <com.cangvoice.ime.ime.SwipeSpaceBarView
                         android:id="@+id/swipeSpaceBar"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
-                        android:layout_marginStart="3dp"
-                        android:layout_marginEnd="3dp"
+                        android:layout_marginStart="1dp"
+                        android:layout_marginEnd="1dp"
                         android:layout_weight="1" />
 
+                    <!-- Period key (tap = 。 / . ; long-press = ？) -->
                     <TextView
-                        android:id="@+id/btnEnter"
-                        android:layout_width="68dp"
-                        android:layout_height="42dp"
-                        android:background="@color/kb_key_accent_bg"
+                        android:id="@+id/btnPeriodKey"
+                        android:layout_width="42dp"
+                        android:layout_height="44dp"
+                        android:layout_marginStart="3dp"
+                        android:layout_marginEnd="4dp"
+                        android:background="@color/kb_key_bg"
                         android:gravity="center"
-                        android:text="↵"
-                        android:textColor="@color/kb_key_accent_text"
-                        android:textSize="20sp"
-                        android:textStyle="bold" />
+                        android:text="。"
+                        android:textColor="@color/kb_key_text"
+                        android:textSize="20sp" />
+
+                    <!-- Right pill: Enter arrow -->
+                    <FrameLayout
+                        android:id="@+id/btnEnterContainer"
+                        android:layout_width="60dp"
+                        android:layout_height="44dp"
+                        android:background="@color/kb_key_accent_bg"
+                        android:clickable="true"
+                        android:focusable="true">
+
+                        <ImageView
+                            android:id="@+id/ivEnterIcon"
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="Enter"
+                            android:src="@drawable/ic_enter"
+                            android:tint="@color/kb_key_accent_text" />
+
+                        <TextView
+                            android:id="@+id/btnEnterLabel"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center"
+                            android:textColor="@color/kb_key_accent_text"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold"
+                            android:visibility="gone" />
+                    </FrameLayout>
                 </LinearLayout>
             </LinearLayout>
 
@@ -188,7 +222,7 @@
             <LinearLayout
                 android:id="@+id/voiceOverlay"
                 android:layout_width="match_parent"
-                android:layout_height="226dp"
+                android:layout_height="266dp"
                 android:background="@color/kb_voice_bg"
                 android:gravity="center_horizontal"
                 android:orientation="vertical"
@@ -308,21 +342,21 @@
             <com.cangvoice.ime.ime.EmojiPanelView
                 android:id="@+id/emojiPanel"
                 android:layout_width="match_parent"
-                android:layout_height="226dp"
+                android:layout_height="266dp"
                 android:visibility="gone" />
 
             <!-- 4. Gboard-style Auto-Sync Clipboard Panel -->
             <com.cangvoice.ime.ime.ClipboardPanelView
                 android:id="@+id/clipboardPanel"
                 android:layout_width="match_parent"
-                android:layout_height="226dp"
+                android:layout_height="266dp"
                 android:visibility="gone" />
 
             <!-- 5. In-keyboard Live Size / Width / Height / Position Adjuster -->
             <com.cangvoice.ime.ime.ResizePanelView
                 android:id="@+id/resizePanel"
                 android:layout_width="match_parent"
-                android:layout_height="226dp"
+                android:layout_height="266dp"
                 android:visibility="gone" />
         </FrameLayout>
     </LinearLayout>

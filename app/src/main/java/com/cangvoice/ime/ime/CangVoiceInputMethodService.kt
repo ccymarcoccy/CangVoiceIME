@@ -12,6 +12,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.text.InputType
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -21,12 +22,14 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import com.cangvoice.ime.R
+import com.cangvoice.ime.data.CangjieCandidate
 import com.cangvoice.ime.data.CangjieDictionary
 import com.cangvoice.ime.data.EnglishDictionary
 import com.cangvoice.ime.data.PrefsManager
@@ -40,15 +43,15 @@ import com.cangvoice.ime.voice.SpokenPunctuationConverter
 import com.cangvoice.ime.voice.VoiceDictationManager
 
 /**
- * 倉語輸入 (CangVoice IME) v1.4.0 — Gboard Material You Redesign
- * - Spacebar short-swipe left/right cycles: 倉頡 <-> 英文 <-> 數字
- * - Spacebar long-press 500ms + drag moves cursor smoothly
- * - User-reorderable top toolbar shortcuts + pinned Gboard-style Mic button
- * - Dedicated Mic button runs continuous Google SpeechRecognizer with real-time
- *   Cantonese/English spoken punctuation conversion and one-tap revert
- * - Gboard-style auto-sync Clipboard panel + one-tap quick-paste suggestion chip
- * - Live adjustable keyboard height, key font size, width (L/C/R), and bottom lift
- * - Built-in native Google Noto Color Emoji panel + one-tap Gboard Stickers/GIF shortcut
+ * 倉語輸入法 v1.5.0
+ * - 1:1 Gboard Cangjie reference layout (7-slot evenly spaced reorderable toolbar,
+ *   full-size pure-white 1–0 number row, lowercase English hints, outlined Shift/Backspace,
+ *   ?123 | 😊/, | pure-white swipe spacebar | 。 | ↵)
+ * - Continuous Cangjie multi-character stream segmentation (type up to 30 letters continuously
+ *   without pressing Space between characters, e.g. `onfvnd` -> `你好`, `hdaetcu` -> `香港`)
+ * - Spacebar short-swipe left/right cycles: 倉頡 <-> 英文 <-> 數字; long-press drag moves cursor
+ * - Continuous Google SpeechRecognizer dictation with real-time spoken punctuation & undo
+ * - Gboard-style auto-sync Clipboard + live height/font/width/bottom-lift controls
  */
 class CangVoiceInputMethodService : InputMethodService(),
     SharedPreferences.OnSharedPreferenceChangeListener {
@@ -82,10 +85,18 @@ class CangVoiceInputMethodService : InputMethodService(),
     private var candidateContainer: LinearLayout? = null
     private var quickActionsBar: LinearLayout? = null
     private var toolbarIconsContainer: LinearLayout? = null
-    private var btnMic: ImageButton? = null
+    private var btnMicInToolbar: ImageButton? = null
+    private var btnUndoInToolbar: ImageButton? = null
     private var btnQuickPaste: TextView? = null
-    private var btnRevertVoice: TextView? = null
-    private var btnEnter: TextView? = null
+
+    private var btnMode123: TextView? = null
+    private var btnEmojiComma: LinearLayout? = null
+    private var ivEmojiCommaIcon: ImageView? = null
+    private var tvEmojiCommaChar: TextView? = null
+    private var btnPeriodKey: TextView? = null
+    private var btnEnterContainer: FrameLayout? = null
+    private var ivEnterIcon: ImageView? = null
+    private var btnEnterLabel: TextView? = null
 
     private var voiceStatusText: TextView? = null
     private var voicePartialPreview: TextView? = null
@@ -102,7 +113,7 @@ class CangVoiceInputMethodService : InputMethodService(),
 
     private val cangjieBuffer = StringBuilder()
     private val englishBuffer = StringBuilder()
-    private var currentCandidates: List<String> = emptyList()
+    private var currentStreamCandidates: List<CangjieCandidate> = emptyList()
     private var lastCommittedChinese: String = ""
 
     private var quickPasteText: String? = null
@@ -118,7 +129,6 @@ class CangVoiceInputMethodService : InputMethodService(),
         punctConverter = SpokenPunctuationConverter(prefs.getPunctuationRules())
         prefs.registerListener(this)
 
-        // Start automatic system clipboard syncing
         clipboardWatcher = SystemClipboardWatcher(this, prefs) { newItem ->
             mainHandler.post {
                 showQuickPasteChip(newItem.text)
@@ -141,8 +151,9 @@ class CangVoiceInputMethodService : InputMethodService(),
 
             override fun onPartialResult(text: String) {
                 val preview = punctConverter.convert(text)
+                val p = activePalette()
                 voicePartialPreview?.apply {
-                    setTextColor(ContextCompat.getColor(this@CangVoiceInputMethodService, R.color.kb_voice_text))
+                    setTextColor(p.keyText)
                     this.text = if (preview.convertedText.isNotEmpty()) preview.convertedText else text
                 }
             }
@@ -157,14 +168,13 @@ class CangVoiceInputMethodService : InputMethodService(),
             }
 
             override fun onErrorMessage(message: String, fatal: Boolean) {
+                val p = activePalette()
                 voicePartialPreview?.apply {
-                    setTextColor(ContextCompat.getColor(this@CangVoiceInputMethodService, R.color.kb_voice_active))
+                    setTextColor(p.voiceActive)
                     this.text = message
                 }
                 Toast.makeText(this@CangVoiceInputMethodService, message, Toast.LENGTH_SHORT).show()
-                if (fatal) {
-                    updateVoiceUiState(false, currentVoiceLang)
-                }
+                if (fatal) updateVoiceUiState(false, currentVoiceLang)
             }
         })
     }
@@ -187,10 +197,16 @@ class CangVoiceInputMethodService : InputMethodService(),
         candidateContainer = view.findViewById(R.id.candidateContainer)
         quickActionsBar = view.findViewById(R.id.quickActionsBar)
         toolbarIconsContainer = view.findViewById(R.id.toolbarIconsContainer)
-        btnMic = view.findViewById(R.id.btnMic)
         btnQuickPaste = view.findViewById(R.id.btnQuickPaste)
-        btnRevertVoice = view.findViewById(R.id.btnRevertVoice)
-        btnEnter = view.findViewById(R.id.btnEnter)
+
+        btnMode123 = view.findViewById(R.id.btnMode123)
+        btnEmojiComma = view.findViewById(R.id.btnEmojiComma)
+        ivEmojiCommaIcon = view.findViewById(R.id.ivEmojiCommaIcon)
+        tvEmojiCommaChar = view.findViewById(R.id.tvEmojiCommaChar)
+        btnPeriodKey = view.findViewById(R.id.btnPeriodKey)
+        btnEnterContainer = view.findViewById(R.id.btnEnterContainer)
+        ivEnterIcon = view.findViewById(R.id.ivEnterIcon)
+        btnEnterLabel = view.findViewById(R.id.btnEnterLabel)
 
         voiceStatusText = view.findViewById(R.id.voiceStatusText)
         voicePartialPreview = view.findViewById(R.id.voicePartialPreview)
@@ -198,28 +214,29 @@ class CangVoiceInputMethodService : InputMethodService(),
         btnVoiceRevertOverlay = view.findViewById(R.id.btnVoiceRevertOverlay)
         btnVoiceLangToggle = view.findViewById(R.id.btnVoiceLangToggle)
 
-        // Gboard-style pill bottom buttons & chips
-        applyRoundedBg(view.findViewById(R.id.btnEmojiBottom), R.color.kb_key_special_bg, 21f)
-        applyRoundedBg(btnEnter, R.color.kb_key_accent_bg, 21f)
-        applyRoundedBg(composingBadge, R.color.kb_space_pill, 14f)
-        applyRoundedBg(btnQuickPaste, R.color.kb_space_pill, 14f)
-        applyRoundedBg(btnRevertVoice, R.color.kb_chip_bg, 14f)
-        applyRoundedBg(btnVoiceRevertOverlay, R.color.kb_chip_bg, 14f)
-        applyRoundedBg(btnVoiceLangToggle, R.color.kb_chip_bg, 14f)
-        applyRoundedBg(view.findViewById(R.id.btnVoiceBackspace), R.color.kb_key_special_bg, 20f)
-        applyRoundedBg(view.findViewById(R.id.btnVoiceDone), R.color.kb_key_accent_bg, 20f)
-        applyRoundedBg(view.findViewById(R.id.voicePulseDot), R.color.kb_voice_active, 5f)
-
         keyboardCanvas?.listener = object : KeyboardCanvasView.Listener {
             override fun onKeyText(text: String) = handleKeyText(text)
             override fun onBackspace() = handleBackspace()
             override fun onShiftToggle(doubleTap: Boolean) {
-                shiftState = when {
-                    doubleTap -> 2
-                    shiftState == 0 -> 1
-                    else -> 0
+                if (currentMode == InputMode.CANGJIE) {
+                    // Quick toggle to English just like Gboard Cangjie Shift key
+                    commitAllComposing()
+                    currentMode = InputMode.ENGLISH
+                    shiftState = if (doubleTap) 2 else 1
+                    refreshKeyboardState(animateSpacebar = true)
+                } else {
+                    shiftState = when {
+                        doubleTap -> 2
+                        shiftState == 0 -> 1
+                        else -> 0
+                    }
+                    refreshKeyboardState()
                 }
-                refreshKeyboardState()
+            }
+            override fun onShiftLongPressWildcard() {
+                if (currentMode == InputMode.CANGJIE) {
+                    handleKeyText("*")
+                }
             }
             override fun onToggleSymbolPage() {
                 showSymbolSubpage = !showSymbolSubpage
@@ -234,9 +251,7 @@ class CangVoiceInputMethodService : InputMethodService(),
                 commitAllComposing()
                 showSymbolSubpage = false
                 currentMode = if (direction > 0) currentMode.next() else currentMode.prev()
-                if (!isPasswordOrRestrictedField) {
-                    prefs.lastInputMode = currentMode
-                }
+                if (!isPasswordOrRestrictedField) prefs.lastInputMode = currentMode
                 updateAutoCapitalization()
                 refreshKeyboardState(animateSpacebar = true)
             }
@@ -272,9 +287,45 @@ class CangVoiceInputMethodService : InputMethodService(),
             override fun onCloseResizePanel() = showKeyboardArea()
         }
 
-        // Dynamic user-ordered top toolbar icons
-        rebuildToolbarIcons()
-        view.findViewById<ImageButton>(R.id.btnEmojiBottom).setOnClickListener { toggleEmojiPanel() }
+        // Bottom row actions matching exact Gboard screenshot
+        btnMode123?.setOnClickListener {
+            vibrate(false)
+            commitAllComposing()
+            showSymbolSubpage = false
+            currentMode = if (currentMode == InputMode.NUMBER) InputMode.CANGJIE else InputMode.NUMBER
+            refreshKeyboardState(animateSpacebar = true)
+        }
+
+        btnEmojiComma?.setOnClickListener {
+            vibrate(false)
+            commitAllComposing()
+            val comma = if (currentMode == InputMode.CANGJIE) "，" else ","
+            currentInputConnection?.commitText(comma, 1)
+        }
+        btnEmojiComma?.setOnLongClickListener {
+            vibrate(true)
+            toggleEmojiPanel()
+            true
+        }
+
+        btnPeriodKey?.setOnClickListener {
+            vibrate(false)
+            commitAllComposing()
+            val period = if (currentMode == InputMode.CANGJIE) "。" else "."
+            currentInputConnection?.commitText(period, 1)
+        }
+        btnPeriodKey?.setOnLongClickListener {
+            vibrate(true)
+            commitAllComposing()
+            val q = if (currentMode == InputMode.CANGJIE) "？" else "?"
+            currentInputConnection?.commitText(q, 1)
+            true
+        }
+
+        btnEnterContainer?.setOnClickListener {
+            vibrate(false)
+            handleEnterKey()
+        }
 
         btnQuickPaste?.setOnClickListener {
             val clip = quickPasteText ?: return@setOnClickListener
@@ -286,19 +337,7 @@ class CangVoiceInputMethodService : InputMethodService(),
             btnQuickPaste?.visibility = View.GONE
         }
 
-        btnMic?.setOnClickListener {
-            vibrate(true)
-            toggleVoiceDictation()
-        }
-
-        btnEnter?.setOnClickListener {
-            vibrate(false)
-            handleEnterKey()
-        }
-
-        btnRevertVoice?.setOnClickListener { revertLastVoicePunctuation() }
         btnVoiceRevertOverlay?.setOnClickListener { revertLastVoicePunctuation() }
-
         view.findViewById<TextView>(R.id.btnVoiceBackspace).setOnClickListener {
             vibrate(false)
             handleBackspace()
@@ -320,6 +359,8 @@ class CangVoiceInputMethodService : InputMethodService(),
             }
         }
 
+        rebuildToolbarIcons()
+        applyThemePalette()
         applyKeyboardSizing()
         refreshKeyboardState()
         return view
@@ -333,7 +374,6 @@ class CangVoiceInputMethodService : InputMethodService(),
         showSymbolSubpage = false
         showKeyboardArea()
 
-        // Pull any clip copied while the keyboard was hidden
         if (prefs.clipboardAutoSync) {
             clipboardWatcher.captureCurrentClip(notify = true)
         }
@@ -364,6 +404,7 @@ class CangVoiceInputMethodService : InputMethodService(),
 
         updateEnterLabel(info)
         updateAutoCapitalization()
+        rebuildToolbarIcons()
         applyThemePalette()
         applyKeyboardSizing()
         refreshKeyboardState()
@@ -372,9 +413,7 @@ class CangVoiceInputMethodService : InputMethodService(),
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         keyboardCanvas?.dismissPopup()
-        if (voiceManager.isListening()) {
-            voiceManager.stop()
-        }
+        if (voiceManager.isListening()) voiceManager.stop()
         clearComposingBuffers()
     }
 
@@ -397,44 +436,41 @@ class CangVoiceInputMethodService : InputMethodService(),
                 applyKeyboardSizing()
                 resizePanel?.syncFromPrefs()
             }
-            PrefsManager.KEY_THEME_ID -> mainHandler.post {
-                applyThemePalette()
-            }
+            PrefsManager.KEY_THEME_ID -> mainHandler.post { applyThemePalette() }
             PrefsManager.KEY_KEYCAP_LAYOUT,
             PrefsManager.KEY_SHOW_NUMBER_ROW -> mainHandler.post {
+                applyKeyboardSizing()
                 refreshKeyboardState()
             }
-            PrefsManager.KEY_TOOLBAR_CONFIG -> mainHandler.post {
-                rebuildToolbarIcons()
-            }
+            PrefsManager.KEY_TOOLBAR_CONFIG -> mainHandler.post { rebuildToolbarIcons() }
             PrefsManager.KEY_CJ_VERSION -> Thread {
                 cangjieDict.ensureLoaded(prefs.cangjieVersion)
             }.start()
             PrefsManager.KEY_CLIPBOARD_AUTO_SYNC,
-            PrefsManager.KEY_CLIPBOARD_AUTO_EXPIRE -> mainHandler.post {
-                clipboardPanel?.refresh()
-            }
+            PrefsManager.KEY_CLIPBOARD_AUTO_EXPIRE -> mainHandler.post { clipboardPanel?.refresh() }
         }
     }
 
-    // ---- Typing logic ----
+    // ---- Continuous Cangjie & Typing Logic ----
 
     private fun handleKeyText(text: String) {
-        clearRevertButton()
+        clearRevertState()
         val ic = currentInputConnection ?: return
 
         when (currentMode) {
             InputMode.CANGJIE -> {
                 val ch = text.lowercase()
                 if (ch.length == 1 && (ch[0] in 'a'..'z' || ch[0] == '*')) {
-                    if (cangjieBuffer.length < 5) {
+                    // Continuous multi-character Cangjie stream (up to 30 letters!)
+                    if (cangjieBuffer.length < 30) {
                         cangjieBuffer.append(ch)
                         updateCangjieCandidates()
                     } else {
                         vibrate(true)
                     }
                 } else {
-                    commitAllComposing()
+                    // Digits from top 1–0 row commit any pending Cangjie phrase first
+                    commitTopCangjieIfPending()
                     ic.commitText(text, 1)
                 }
             }
@@ -444,7 +480,7 @@ class CangVoiceInputMethodService : InputMethodService(),
                     englishBuffer.append(text)
                     ic.setComposingText(englishBuffer.toString(), 1)
                     val suggestions = englishDict.suggest(englishBuffer.toString(), 6)
-                    showCandidates(suggestions, isCangjie = false)
+                    showStringCandidates(suggestions, isCangjie = false)
                     if (shiftState == 1) {
                         shiftState = 0
                         refreshKeyboardState()
@@ -464,14 +500,15 @@ class CangVoiceInputMethodService : InputMethodService(),
     }
 
     private fun handleSpaceTap() {
-        clearRevertButton()
+        clearRevertState()
         val ic = currentInputConnection ?: return
 
         when (currentMode) {
             InputMode.CANGJIE -> {
                 if (cangjieBuffer.isNotEmpty()) {
-                    if (currentCandidates.isNotEmpty()) {
-                        selectCandidate(currentCandidates.first(), isCangjie = true)
+                    val top = currentStreamCandidates.firstOrNull()
+                    if (top != null) {
+                        selectCangjieCandidate(top)
                     } else {
                         clearComposingBuffers()
                         vibrate(true)
@@ -485,15 +522,13 @@ class CangVoiceInputMethodService : InputMethodService(),
                 if (englishBuffer.isNotEmpty()) {
                     ic.finishComposingText()
                     englishBuffer.clear()
-                    showCandidates(emptyList(), isCangjie = false)
+                    showStringCandidates(emptyList(), isCangjie = false)
                 }
                 ic.commitText(" ", 1)
                 updateAutoCapitalization()
             }
 
-            InputMode.NUMBER -> {
-                ic.commitText(" ", 1)
-            }
+            InputMode.NUMBER -> ic.commitText(" ", 1)
         }
     }
 
@@ -513,10 +548,10 @@ class CangVoiceInputMethodService : InputMethodService(),
                 englishBuffer.deleteCharAt(englishBuffer.length - 1)
                 if (englishBuffer.isEmpty()) {
                     ic.setComposingText("", 1)
-                    showCandidates(emptyList(), isCangjie = false)
+                    showStringCandidates(emptyList(), isCangjie = false)
                 } else {
                     ic.setComposingText(englishBuffer.toString(), 1)
-                    showCandidates(englishDict.suggest(englishBuffer.toString(), 6), isCangjie = false)
+                    showStringCandidates(englishDict.suggest(englishBuffer.toString(), 6), isCangjie = false)
                 }
             }
             else -> {
@@ -537,8 +572,9 @@ class CangVoiceInputMethodService : InputMethodService(),
     private fun handleEnterKey() {
         val ic = currentInputConnection ?: return
         if (cangjieBuffer.isNotEmpty()) {
-            if (currentCandidates.isNotEmpty()) {
-                selectCandidate(currentCandidates.first(), isCangjie = true)
+            val top = currentStreamCandidates.firstOrNull()
+            if (top != null) {
+                selectCangjieCandidate(top)
                 return
             } else {
                 ic.commitText(cangjieBuffer.toString(), 1)
@@ -568,45 +604,102 @@ class CangVoiceInputMethodService : InputMethodService(),
     }
 
     private fun updateCangjieCandidates() {
-        val code = cangjieBuffer.toString()
-        val radicals = CangjieDictionary.codeToRadicals(code)
-        currentInputConnection?.setComposingText(radicals, 1)
-        val matches = cangjieDict.lookup(code, maxResults = 36)
-        currentCandidates = matches
+        val stream = cangjieBuffer.toString()
+        val candidates = cangjieDict.lookupStream(stream, maxResults = 36)
+        currentStreamCandidates = candidates
+
+        // Show top segmented Chinese preview inline inside target app (true Gboard experience!)
+        val composingPreview = candidates.firstOrNull()?.text ?: CangjieDictionary.codeToRadicals(stream)
+        currentInputConnection?.setComposingText(composingPreview, 1)
+
+        // Show radical hint badge (trimmed to last 8 radicals if stream is very long)
+        val radicals = CangjieDictionary.codeToRadicals(stream)
         composingBadge?.apply {
-            text = radicals
+            text = if (radicals.length > 7) "…" + radicals.takeLast(6) else radicals
             visibility = View.VISIBLE
         }
-        showCandidates(matches, isCangjie = true, keepBadge = true)
+        showCangjieStreamCandidates(candidates)
     }
 
-    private fun selectCandidate(word: String, isCangjie: Boolean) {
+    private fun selectCangjieCandidate(candidate: CangjieCandidate) {
         val ic = currentInputConnection ?: return
-        if (isCangjie) {
-            ic.commitText(word, 1)
-            cangjieBuffer.clear()
-            cangjieDict.recordSelection(word)
-            lastCommittedChinese = (lastCommittedChinese + word).takeLast(4)
+        ic.commitText(candidate.text, 1)
+        cangjieDict.recordSelection(candidate.text)
+        lastCommittedChinese = (lastCommittedChinese + candidate.text).takeLast(4)
+
+        val consumed = candidate.consumedLen.coerceIn(0, cangjieBuffer.length)
+        cangjieBuffer.delete(0, consumed)
+
+        if (cangjieBuffer.isEmpty()) {
             showAssociationsIfAvailable()
         } else {
-            ic.commitText("$word ", 1)
-            englishBuffer.clear()
-            showCandidates(emptyList(), isCangjie = false)
-            updateAutoCapitalization()
+            updateCangjieCandidates()
         }
+    }
+
+    private fun commitTopCangjieIfPending() {
+        if (cangjieBuffer.isEmpty()) return
+        val top = currentStreamCandidates.firstOrNull()
+        if (top != null) {
+            currentInputConnection?.commitText(top.text, 1)
+            cangjieDict.recordSelection(top.text)
+            lastCommittedChinese = (lastCommittedChinese + top.text).takeLast(4)
+        } else {
+            currentInputConnection?.setComposingText("", 1)
+        }
+        cangjieBuffer.clear()
+        currentStreamCandidates = emptyList()
+        composingBadge?.visibility = View.GONE
     }
 
     private fun showAssociationsIfAvailable() {
         composingBadge?.visibility = View.GONE
         val assoc = cangjieDict.getAssociations(lastCommittedChinese, maxResults = 14)
-        currentCandidates = assoc
-        showCandidates(assoc, isCangjie = true, keepBadge = false)
+        currentStreamCandidates = assoc.map { CangjieCandidate(it, 0, false) }
+        showStringCandidates(assoc, isCangjie = true, keepBadge = false)
     }
 
-    private fun showCandidates(items: List<String>, isCangjie: Boolean, keepBadge: Boolean = false) {
+    private fun showCangjieStreamCandidates(items: List<CangjieCandidate>) {
         val container = candidateContainer ?: return
         container.removeAllViews()
+        if (items.isEmpty()) {
+            candidateScroll?.visibility = View.GONE
+            quickActionsBar?.visibility = View.VISIBLE
+            return
+        }
+        quickActionsBar?.visibility = View.GONE
+        candidateScroll?.visibility = View.VISIBLE
+        candidateScroll?.scrollTo(0, 0)
 
+        val d = resources.displayMetrics.density
+        val p = activePalette()
+        items.forEachIndexed { idx, cand ->
+            if (idx > 0) addCandidateDivider(container, p, d)
+            val tv = TextView(this).apply {
+                text = cand.text
+                textSize = 18.5f
+                setTextColor(if (idx == 0) p.pillText else p.keyText)
+                paint.isFakeBoldText = idx == 0
+                isSingleLine = true
+                gravity = Gravity.CENTER
+                val pH = (14 * d).toInt()
+                setPadding(pH, 0, pH, 0)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                setOnClickListener {
+                    vibrate(false)
+                    selectCangjieCandidate(cand)
+                }
+            }
+            container.addView(tv)
+        }
+    }
+
+    private fun showStringCandidates(items: List<String>, isCangjie: Boolean, keepBadge: Boolean = false) {
+        val container = candidateContainer ?: return
+        container.removeAllViews()
         if (!keepBadge) composingBadge?.visibility = View.GONE
 
         if (items.isEmpty() && !keepBadge) {
@@ -620,25 +713,17 @@ class CangVoiceInputMethodService : InputMethodService(),
         candidateScroll?.scrollTo(0, 0)
 
         val d = resources.displayMetrics.density
-        val palette = KeyboardPalette.resolve(this, KeyboardTheme.fromId(prefs.keyboardThemeId))
+        val p = activePalette()
         items.forEachIndexed { idx, word ->
-            if (idx > 0) {
-                val sep = View(this).apply {
-                    setBackgroundColor(palette.divider)
-                    layoutParams = LinearLayout.LayoutParams(
-                        (0.75f * d).toInt().coerceAtLeast(1),
-                        (18 * d).toInt()
-                    )
-                }
-                container.addView(sep)
-            }
+            if (idx > 0) addCandidateDivider(container, p, d)
             val tv = TextView(this).apply {
                 text = word
                 textSize = if (isCangjie) 18f else 15.5f
-                setTextColor(if (idx == 0) palette.accentBg else palette.keyText)
+                setTextColor(if (idx == 0) p.pillText else p.keyText)
+                paint.isFakeBoldText = idx == 0
                 isSingleLine = true
                 gravity = Gravity.CENTER
-                val pH = (12 * d).toInt()
+                val pH = (13 * d).toInt()
                 setPadding(pH, 0, pH, 0)
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -646,11 +731,32 @@ class CangVoiceInputMethodService : InputMethodService(),
                 )
                 setOnClickListener {
                     vibrate(false)
-                    selectCandidate(word, isCangjie)
+                    if (isCangjie) {
+                        currentInputConnection?.commitText(word, 1)
+                        cangjieDict.recordSelection(word)
+                        lastCommittedChinese = (lastCommittedChinese + word).takeLast(4)
+                        showAssociationsIfAvailable()
+                    } else {
+                        currentInputConnection?.commitText("$word ", 1)
+                        englishBuffer.clear()
+                        showStringCandidates(emptyList(), isCangjie = false)
+                        updateAutoCapitalization()
+                    }
                 }
             }
             container.addView(tv)
         }
+    }
+
+    private fun addCandidateDivider(container: LinearLayout, p: KeyboardPalette, d: Float) {
+        val sep = View(this).apply {
+            setBackgroundColor(p.divider)
+            layoutParams = LinearLayout.LayoutParams(
+                (0.75f * d).toInt().coerceAtLeast(1),
+                (18 * d).toInt()
+            )
+        }
+        container.addView(sep)
     }
 
     private fun commitAllComposing() {
@@ -660,17 +766,16 @@ class CangVoiceInputMethodService : InputMethodService(),
             englishBuffer.clear()
         }
         if (cangjieBuffer.isNotEmpty()) {
-            ic?.setComposingText("", 1)
-            cangjieBuffer.clear()
+            commitTopCangjieIfPending()
         }
-        currentCandidates = emptyList()
-        showCandidates(emptyList(), isCangjie = true)
+        currentStreamCandidates = emptyList()
+        showStringCandidates(emptyList(), isCangjie = true)
     }
 
     private fun clearComposingBuffers() {
         cangjieBuffer.clear()
         englishBuffer.clear()
-        currentCandidates = emptyList()
+        currentStreamCandidates = emptyList()
         composingBadge?.visibility = View.GONE
         candidateScroll?.visibility = View.GONE
         quickActionsBar?.visibility = View.VISIBLE
@@ -713,7 +818,7 @@ class CangVoiceInputMethodService : InputMethodService(),
             hideAllPanels()
             voiceOverlay?.visibility = View.VISIBLE
             voicePartialPreview?.apply {
-                setTextColor(ContextCompat.getColor(this@CangVoiceInputMethodService, R.color.kb_key_subtext))
+                setTextColor(activePalette().subText)
                 text = if (currentVoiceLang == VoiceDictationManager.LANG_CANTONESE) {
                     "直接講「逗號」「句號」「問號」「換行」會自動轉成符號"
                 } else {
@@ -730,11 +835,8 @@ class CangVoiceInputMethodService : InputMethodService(),
     }
 
     private fun updateVoiceUiState(listening: Boolean, languageTag: String) {
-        val micTint = ContextCompat.getColor(
-            this,
-            if (listening) R.color.kb_voice_active else R.color.kb_icon_tint
-        )
-        btnMic?.setColorFilter(micTint)
+        val p = activePalette()
+        btnMicInToolbar?.setColorFilter(if (listening) p.voiceActive else p.iconTint)
         voiceStatusText?.text = if (listening) {
             if (languageTag == VoiceDictationManager.LANG_CANTONESE) {
                 getString(R.string.voice_listening_hk)
@@ -776,17 +878,26 @@ class CangVoiceInputMethodService : InputMethodService(),
         }
 
         voicePartialPreview?.apply {
-            setTextColor(ContextCompat.getColor(this@CangVoiceInputMethodService, R.color.kb_voice_text))
+            setTextColor(activePalette().keyText)
             text = if (res.convertedText.isNotEmpty()) res.convertedText else rawText
         }
 
         if (res.wasConverted && res.convertedText != res.rawText) {
             lastVoiceRaw = res.rawText
             lastVoiceCommitted = res.convertedText
-            btnRevertVoice?.visibility = View.VISIBLE
             btnVoiceRevertOverlay?.visibility = View.VISIBLE
+            updateUndoBadgeState()
         } else {
-            clearRevertButton()
+            clearRevertState()
+        }
+    }
+
+    private fun handleToolbarUndoTap() {
+        if (lastVoiceRaw != null && lastVoiceCommitted != null) {
+            revertLastVoicePunctuation()
+        } else {
+            // Friendly fallback: backspace 1 char when there's no pending punctuation revert
+            handleBackspace()
         }
     }
 
@@ -800,15 +911,21 @@ class CangVoiceInputMethodService : InputMethodService(),
         ic.commitText(raw, 1)
         lastDictatedSegmentLen = (lastDictatedSegmentLen - committed.length + raw.length).coerceAtLeast(0)
         voicePartialPreview?.text = raw
-        clearRevertButton()
+        clearRevertState()
         vibrate(false)
     }
 
-    private fun clearRevertButton() {
+    private fun clearRevertState() {
         lastVoiceRaw = null
         lastVoiceCommitted = null
-        btnRevertVoice?.visibility = View.GONE
         btnVoiceRevertOverlay?.visibility = View.INVISIBLE
+        updateUndoBadgeState()
+    }
+
+    private fun updateUndoBadgeState() {
+        val p = activePalette()
+        val hasRevert = lastVoiceRaw != null
+        btnUndoInToolbar?.setColorFilter(if (hasRevert) p.pillText else p.iconTint)
     }
 
     private fun deleteLastSentence() {
@@ -823,11 +940,7 @@ class CangVoiceInputMethodService : InputMethodService(),
         val boundaries = charArrayOf('。', '？', '！', '\n', '.', '?', '!')
         val searchArea = trimmedEnd.dropLast(1)
         val lastBoundary = searchArea.lastIndexOfAny(boundaries)
-        val deleteCount = if (lastBoundary >= 0) {
-            before.length - (lastBoundary + 1)
-        } else {
-            before.length
-        }
+        val deleteCount = if (lastBoundary >= 0) before.length - (lastBoundary + 1) else before.length
         if (deleteCount > 0) {
             ic.deleteSurroundingText(deleteCount, 0)
             lastDictatedSegmentLen = (lastDictatedSegmentLen - deleteCount).coerceAtLeast(0)
@@ -842,7 +955,7 @@ class CangVoiceInputMethodService : InputMethodService(),
         if (clean.isEmpty()) return
         quickPasteText = text
         btnQuickPaste?.apply {
-            this.text = "貼上：${clean.take(10)}${if (clean.length > 10) "…" else ""}"
+            this.text = "貼上：${clean.take(8)}${if (clean.length > 8) "…" else ""}"
             visibility = View.VISIBLE
         }
         mainHandler.removeCallbacks(hideQuickPasteRunnable)
@@ -882,9 +995,7 @@ class CangVoiceInputMethodService : InputMethodService(),
         if (clipboardPanel?.visibility == View.VISIBLE) {
             showKeyboardArea()
         } else {
-            if (prefs.clipboardAutoSync) {
-                clipboardWatcher.captureCurrentClip(notify = false)
-            }
+            if (prefs.clipboardAutoSync) clipboardWatcher.captureCurrentClip(notify = false)
             hideAllPanels()
             clipboardPanel?.refresh()
             clipboardPanel?.visibility = View.VISIBLE
@@ -922,25 +1033,30 @@ class CangVoiceInputMethodService : InputMethodService(),
         }
         val switched = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             switchToNextInputMethod(false)
-        } else {
-            false
-        }
+        } else false
         if (!switched) {
             Toast.makeText(this, getString(R.string.gboard_not_found), Toast.LENGTH_SHORT).show()
         }
     }
 
-    // ---- Visual & sizing helpers ----
+    // ---- Visual & toolbar helpers ----
+
+    private fun activePalette(): KeyboardPalette =
+        KeyboardPalette.resolve(this, KeyboardTheme.fromId(prefs.keyboardThemeId))
 
     private fun refreshKeyboardState(animateSpacebar: Boolean = false) {
         val layout = KeycapLayout.fromId(prefs.keycapLayoutId)
         keyboardCanvas?.setCangjieDisplayOptions(layout, prefs.showNumberRow)
         keyboardCanvas?.setState(currentMode, showSymbolSubpage, shiftState)
+
+        // Update bottom row labels matching exact mode
+        btnMode123?.text = if (currentMode == InputMode.NUMBER) "倉頡" else "?123"
+        tvEmojiCommaChar?.text = if (currentMode == InputMode.CANGJIE) "，" else ","
+        btnPeriodKey?.text = if (currentMode == InputMode.CANGJIE) "。" else "."
+
         val badgeOverride = if (currentMode == InputMode.NUMBER && showSymbolSubpage) {
             getString(R.string.mode_symbol)
-        } else {
-            null
-        }
+        } else null
         swipeSpaceBar?.setMode(currentMode, animate = animateSpacebar)
         swipeSpaceBar?.setLabelOverride(badgeOverride)
     }
@@ -948,55 +1064,80 @@ class CangVoiceInputMethodService : InputMethodService(),
     private fun rebuildToolbarIcons() {
         val container = toolbarIconsContainer ?: return
         container.removeAllViews()
-        val p = KeyboardPalette.resolve(this, KeyboardTheme.fromId(prefs.keyboardThemeId))
-        val d = resources.displayMetrics.density
-        val sizePx = (38 * d).toInt()
-        val padPx = (8 * d).toInt()
+        btnMicInToolbar = null
+        btnUndoInToolbar = null
 
+        val p = activePalette()
+        val d = resources.displayMetrics.density
+        val padPx = (9 * d).toInt()
         val items = prefs.getToolbarItems().filter { it.visible }
+
         for (item in items) {
             val iconRes = when (item.id) {
-                ToolbarConfigLogic.ID_SETTINGS -> R.drawable.ic_settings
-                ToolbarConfigLogic.ID_CLIPBOARD -> R.drawable.ic_clipboard
+                ToolbarConfigLogic.ID_MENU -> R.drawable.ic_grid
                 ToolbarConfigLogic.ID_RESIZE -> R.drawable.ic_resize
-                ToolbarConfigLogic.ID_STICKERS -> R.drawable.ic_stickers
+                ToolbarConfigLogic.ID_MIC -> R.drawable.ic_mic
+                ToolbarConfigLogic.ID_CLIPBOARD -> R.drawable.ic_clipboard
                 ToolbarConfigLogic.ID_EMOJI -> R.drawable.ic_emoji
+                ToolbarConfigLogic.ID_GIF -> R.drawable.ic_gif
+                ToolbarConfigLogic.ID_UNDO -> R.drawable.ic_undo
                 else -> continue
             }
+
+            // Evenly spaced full-width Gboard toolbar slots
+            val slot = FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            }
+            val isUndo = item.id == ToolbarConfigLogic.ID_UNDO
+            val btnSize = (38 * d).toInt()
             val btn = ImageButton(this).apply {
                 setImageResource(iconRes)
                 setColorFilter(p.iconTint)
                 setPadding(padPx, padPx, padPx, padPx)
-                scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
                 contentDescription = item.label
-                val outValue = android.util.TypedValue()
-                context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, outValue, true)
-                setBackgroundResource(outValue.resourceId)
-                layoutParams = LinearLayout.LayoutParams(sizePx, sizePx)
+                if (isUndo) {
+                    // White circular chip matching far-right button in reference screenshot!
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(p.keyBg)
+                    }
+                    elevation = 1.5f * d
+                } else {
+                    val outValue = TypedValue()
+                    context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, outValue, true)
+                    setBackgroundResource(outValue.resourceId)
+                }
+                layoutParams = FrameLayout.LayoutParams(btnSize, btnSize, Gravity.CENTER)
                 setOnClickListener {
-                    vibrate(false)
+                    vibrate(item.id == ToolbarConfigLogic.ID_MIC)
                     when (item.id) {
-                        ToolbarConfigLogic.ID_SETTINGS -> {
+                        ToolbarConfigLogic.ID_MENU -> {
                             startActivity(Intent(this@CangVoiceInputMethodService, SettingsActivity::class.java).apply {
                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             })
                         }
-                        ToolbarConfigLogic.ID_CLIPBOARD -> toggleClipboardPanel()
                         ToolbarConfigLogic.ID_RESIZE -> toggleResizePanel()
-                        ToolbarConfigLogic.ID_STICKERS -> switchToGboardForStickers()
+                        ToolbarConfigLogic.ID_MIC -> toggleVoiceDictation()
+                        ToolbarConfigLogic.ID_CLIPBOARD -> toggleClipboardPanel()
                         ToolbarConfigLogic.ID_EMOJI -> toggleEmojiPanel()
+                        ToolbarConfigLogic.ID_GIF -> switchToGboardForStickers()
+                        ToolbarConfigLogic.ID_UNDO -> handleToolbarUndoTap()
                     }
                 }
             }
-            container.addView(btn)
+            if (item.id == ToolbarConfigLogic.ID_MIC) btnMicInToolbar = btn
+            if (isUndo) btnUndoInToolbar = btn
+
+            slot.addView(btn)
+            container.addView(slot)
         }
+        updateUndoBadgeState()
     }
 
     private fun applyThemePalette() {
-        val theme = KeyboardTheme.fromId(prefs.keyboardThemeId)
-        val p = KeyboardPalette.resolve(this, theme)
-        val v = window?.window?.decorView?.findViewById<View>(R.id.keyboardRoot) ?: keyboardRoot
-        val root = keyboardRoot ?: v
+        val p = activePalette()
+        val root = keyboardRoot
 
         outerShell?.setBackgroundColor(p.bg)
         root?.setBackgroundColor(p.bg)
@@ -1010,44 +1151,38 @@ class CangVoiceInputMethodService : InputMethodService(),
         keyboardCanvas?.applyPalette(p)
         swipeSpaceBar?.applyPalette(p)
 
-        // Rebuild / re-tint dynamic toolbar icons
-        toolbarIconsContainer?.let { tc ->
-            for (i in 0 until tc.childCount) {
-                (tc.getChildAt(i) as? ImageButton)?.setColorFilter(p.iconTint)
-            }
-        }
-        btnMic?.setColorFilter(if (voiceManager.isListening()) p.voiceActive else p.iconTint)
+        // Bottom row exact screenshot styling
+        applyColorRoundedBg(btnMode123, p.specialBg, 22f)
+        btnMode123?.setTextColor(p.keyText)
 
-        // Gboard-style full pill bottom buttons & chips
-        applyColorRoundedBg(root?.findViewById(R.id.btnEmojiBottom), p.specialBg, 21f)
-        root?.findViewById<ImageButton>(R.id.btnEmojiBottom)?.setColorFilter(p.keyText)
-        applyColorRoundedBg(btnEnter, p.accentBg, 21f)
-        btnEnter?.setTextColor(p.accentText)
+        applyColorRoundedBg(btnEmojiComma, p.specialBg, 9f)
+        ivEmojiCommaIcon?.setColorFilter(p.keyText)
+        tvEmojiCommaChar?.setTextColor(p.keyText)
+
+        applyColorRoundedBg(btnPeriodKey, p.keyBg, 8f)
+        btnPeriodKey?.setTextColor(p.keyText)
+
+        applyColorRoundedBg(btnEnterContainer, p.accentBg, 22f)
+        ivEnterIcon?.setColorFilter(p.accentText)
+        btnEnterLabel?.setTextColor(p.accentText)
 
         applyColorRoundedBg(composingBadge, p.pillBg, 14f)
         composingBadge?.setTextColor(p.pillText)
-
         applyColorRoundedBg(btnQuickPaste, p.pillBg, 14f)
         btnQuickPaste?.setTextColor(p.pillText)
-
-        applyColorRoundedBg(btnRevertVoice, p.chipBg, 14f)
-        btnRevertVoice?.setTextColor(p.chipText)
-
         applyColorRoundedBg(btnVoiceRevertOverlay, p.chipBg, 14f)
         btnVoiceRevertOverlay?.setTextColor(p.chipText)
-
         applyColorRoundedBg(btnVoiceLangToggle, p.chipBg, 14f)
         btnVoiceLangToggle?.setTextColor(p.chipText)
-
         applyColorRoundedBg(root?.findViewById(R.id.btnVoiceBackspace), p.specialBg, 20f)
         root?.findViewById<TextView>(R.id.btnVoiceBackspace)?.setTextColor(p.keyText)
-
         applyColorRoundedBg(root?.findViewById(R.id.btnVoiceDone), p.accentBg, 20f)
         root?.findViewById<TextView>(R.id.btnVoiceDone)?.setTextColor(p.accentText)
-
         applyColorRoundedBg(root?.findViewById(R.id.voicePulseDot), p.voiceActive, 5f)
+
         voiceStatusText?.setTextColor(p.keyText)
         voicePartialPreview?.setTextColor(p.subText)
+        rebuildToolbarIcons()
     }
 
     private fun applyColorRoundedBg(view: View?, colorInt: Int, radiusDp: Float) {
@@ -1063,10 +1198,11 @@ class CangVoiceInputMethodService : InputMethodService(),
         val d = resources.displayMetrics.density
         val screenW = resources.displayMetrics.widthPixels
 
-        // 1. Height & font scale
         val hScale = prefs.keyboardHeightPercent / 100f
-        val canvasH = (172f * hScale * d).toInt()
-        val overlayH = (canvasH + (52f * d).toInt()).coerceAtLeast((224f * d).toInt())
+        // Slightly taller base when 4-row full-size number row is enabled (exact screenshot proportions!)
+        val baseCanvasDp = if (prefs.showNumberRow) 216f else 172f
+        val canvasH = (baseCanvasDp * hScale * d).toInt()
+        val overlayH = (canvasH + (54f * d).toInt()).coerceAtLeast((240f * d).toInt())
 
         keyboardCanvas?.setFontScale(prefs.keyFontScalePercent / 100f)
         keyboardCanvas?.layoutParams = keyboardCanvas?.layoutParams?.apply { height = canvasH }
@@ -1075,13 +1211,8 @@ class CangVoiceInputMethodService : InputMethodService(),
         clipboardPanel?.layoutParams = clipboardPanel?.layoutParams?.apply { height = overlayH }
         resizePanel?.layoutParams = resizePanel?.layoutParams?.apply { height = overlayH }
 
-        // 2. Width & horizontal alignment (left / center / right)
         val wPct = prefs.keyboardWidthPercent
-        val targetW = if (wPct >= 100) {
-            ViewGroup.LayoutParams.MATCH_PARENT
-        } else {
-            (screenW * (wPct / 100f)).toInt()
-        }
+        val targetW = if (wPct >= 100) ViewGroup.LayoutParams.MATCH_PARENT else (screenW * (wPct / 100f)).toInt()
         val gravity = when (prefs.keyboardAlign) {
             0 -> Gravity.START
             2 -> Gravity.END
@@ -1092,32 +1223,28 @@ class CangVoiceInputMethodService : InputMethodService(),
             this.gravity = gravity
         } ?: FrameLayout.LayoutParams(targetW, ViewGroup.LayoutParams.WRAP_CONTENT, gravity)
 
-        // 3. Vertical lift from bottom edge (0..80 dp)
         val bottomPadPx = (prefs.bottomPaddingDp * d).toInt()
         outerShell?.setPadding(0, 0, 0, bottomPadPx)
     }
 
     private fun updateEnterLabel(info: EditorInfo?) {
         val action = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
-        val label = when (action) {
+        val textLabel = when (action) {
             EditorInfo.IME_ACTION_SEARCH -> "搜尋"
             EditorInfo.IME_ACTION_SEND -> "傳送"
             EditorInfo.IME_ACTION_GO -> "前往"
-            EditorInfo.IME_ACTION_NEXT -> "下一步"
+            EditorInfo.IME_ACTION_NEXT -> "下個"
             EditorInfo.IME_ACTION_DONE -> "完成"
-            else -> "⏎"
+            else -> null
         }
-        btnEnter?.text = label
-        btnEnter?.textSize = if (label.length > 1) 14f else 18f
-    }
-
-    private fun applyRoundedBg(view: View?, colorRes: Int, radiusDp: Float) {
-        view ?: return
-        val bg = GradientDrawable().apply {
-            setColor(ContextCompat.getColor(this@CangVoiceInputMethodService, colorRes))
-            cornerRadius = radiusDp * resources.displayMetrics.density
+        if (textLabel != null) {
+            ivEnterIcon?.visibility = View.GONE
+            btnEnterLabel?.visibility = View.VISIBLE
+            btnEnterLabel?.text = textLabel
+        } else {
+            btnEnterLabel?.visibility = View.GONE
+            ivEnterIcon?.visibility = View.VISIBLE
         }
-        view.background = bg
     }
 
     private fun vibrate(strong: Boolean) {
