@@ -1,0 +1,36 @@
+<resources>
+    <!-- Dark theme (Gboard-inspired clean dark palette) -->
+    <color name="kb_bg">#1B1D21</color>
+    <color name="kb_toolbar_bg">#16181C</color>
+    <color name="kb_key_bg">#2E3239</color>
+    <color name="kb_key_pressed">#424751</color>
+    <color name="kb_key_special_bg">#24272D</color>
+    <color name="kb_key_special_pressed">#343842</color>
+    <color name="kb_key_accent_bg">#8AB4F8</color>
+    <color name="kb_key_accent_pressed">#669DF6</color>
+    <color name="kb_key_accent_text">#0D1B2A</color>
+    <color name="kb_key_text">#F1F3F4</color>
+    <color name="kb_key_subtext">#9AA0A6</color>
+    <color name="kb_key_shadow">#55000000</color>
+    <color name="kb_space_bg">#2E3239</color>
+    <color name="kb_space_pill">#1E3A5F</color>
+    <color name="kb_space_pill_text">#8AB4F8</color>
+    <color name="kb_divider">#353941</color>
+    <color name="kb_popup_bg">#3C4048</color>
+    <color name="kb_voice_bg">#1E2633</color>
+    <color name="kb_voice_active">#F28B82</color>
+    <color name="kb_voice_text">#F1F3F4</color>
+    <color name="kb_chip_bg">#2E3239</color>
+    <color name="kb_chip_text">#8AB4F8</color>
+    <color name="kb_icon_tint">#E8EAED</color>
+
+    <!-- App chrome colors -->
+    <color name="brand_primary">#8AB4F8</color>
+    <color name="brand_primary_variant">#669DF6</color>
+    <color name="brand_surface">#121316</color>
+    <color name="brand_card">#1E2025</color>
+    <color name="brand_text_primary">#F1F3F4</color>
+    <color name="brand_text_secondary">#9AA0A6</color>
+    <color name="status_ok">#81C995</color>
+    <color name="status_warn">#FDD663</color>
+</resources>

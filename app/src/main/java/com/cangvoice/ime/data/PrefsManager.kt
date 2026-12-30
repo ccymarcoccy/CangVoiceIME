@@ -1,0 +1,170 @@
+package com.cangvoice.ime.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.cangvoice.ime.model.ClipboardItem
+import com.cangvoice.ime.model.InputMode
+import com.cangvoice.ime.model.PunctuationRule
+import org.json.JSONObject
+
+class PrefsManager(context: Context) {
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    var cangjieVersion: Int
+        get() = prefs.getInt(KEY_CJ_VERSION, 3)
+        set(value) = prefs.edit().putInt(KEY_CJ_VERSION, if (value == 5) 5 else 3).apply()
+
+    var keyboardHeightPercent: Int
+        get() = prefs.getInt(KEY_HEIGHT_PERCENT, 100).coerceIn(75, 140)
+        set(value) = prefs.edit().putInt(KEY_HEIGHT_PERCENT, value.coerceIn(75, 140)).apply()
+
+    var keyFontScalePercent: Int
+        get() = prefs.getInt(KEY_FONT_SCALE_PERCENT, 100).coerceIn(80, 135)
+        set(value) = prefs.edit().putInt(KEY_FONT_SCALE_PERCENT, value.coerceIn(80, 135)).apply()
+
+    var keyboardWidthPercent: Int
+        get() = prefs.getInt(KEY_WIDTH_PERCENT, 100).coerceIn(80, 100)
+        set(value) = prefs.edit().putInt(KEY_WIDTH_PERCENT, value.coerceIn(80, 100)).apply()
+
+    /** 0 = left, 1 = center, 2 = right (used when width < 100%) */
+    var keyboardAlign: Int
+        get() = prefs.getInt(KEY_WIDTH_ALIGN, 1).coerceIn(0, 2)
+        set(value) = prefs.edit().putInt(KEY_WIDTH_ALIGN, value.coerceIn(0, 2)).apply()
+
+    /** Vertical lift from bottom edge in dp (0..80) */
+    var bottomPaddingDp: Int
+        get() = prefs.getInt(KEY_BOTTOM_PADDING_DP, 6).coerceIn(0, 80)
+        set(value) = prefs.edit().putInt(KEY_BOTTOM_PADDING_DP, value.coerceIn(0, 80)).apply()
+
+    var clipboardAutoSync: Boolean
+        get() = prefs.getBoolean(KEY_CLIPBOARD_AUTO_SYNC, true)
+        set(value) = prefs.edit().putBoolean(KEY_CLIPBOARD_AUTO_SYNC, value).apply()
+
+    var clipboardAutoExpire: Boolean
+        get() = prefs.getBoolean(KEY_CLIPBOARD_AUTO_EXPIRE, false)
+        set(value) = prefs.edit().putBoolean(KEY_CLIPBOARD_AUTO_EXPIRE, value).apply()
+
+    fun getClipboardItems(): List<ClipboardItem> {
+        val raw = prefs.getString(KEY_CLIPBOARD_ITEMS, null) ?: return emptyList()
+        return ClipboardItem.listFromJsonString(raw)
+    }
+
+    fun saveClipboardItems(items: List<ClipboardItem>) {
+        prefs.edit().putString(KEY_CLIPBOARD_ITEMS, ClipboardItem.listToJsonString(items)).apply()
+    }
+
+    var hapticStrength: Int
+        get() = prefs.getInt(KEY_HAPTIC_STRENGTH, 45).coerceIn(0, 100)
+        set(value) = prefs.edit().putInt(KEY_HAPTIC_STRENGTH, value.coerceIn(0, 100)).apply()
+
+    var lastInputMode: InputMode
+        get() = InputMode.fromName(prefs.getString(KEY_LAST_MODE, InputMode.CANGJIE.name))
+        set(value) = prefs.edit().putString(KEY_LAST_MODE, value.name).apply()
+
+    var autoCapEnglish: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_CAP_EN, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_CAP_EN, value).apply()
+
+    var updateFeedUrl: String
+        get() = prefs.getString(KEY_UPDATE_FEED_URL, DEFAULT_UPDATE_FEED_URL).orEmpty()
+        set(value) = prefs.edit().putString(KEY_UPDATE_FEED_URL, value.trim()).apply()
+
+    var autoCheckUpdates: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_CHECK_UPDATES, value).apply()
+
+    fun getPunctuationRules(): List<PunctuationRule> {
+        val raw = prefs.getString(KEY_PUNCT_RULES, null)
+        return if (raw.isNullOrBlank()) {
+            PunctuationRule.defaultRules()
+        } else {
+            PunctuationRule.listFromJsonString(raw)
+        }
+    }
+
+    fun savePunctuationRules(rules: List<PunctuationRule>) {
+        prefs.edit().putString(KEY_PUNCT_RULES, PunctuationRule.listToJsonString(rules)).apply()
+    }
+
+    fun resetPunctuationRules() {
+        prefs.edit().remove(KEY_PUNCT_RULES).apply()
+    }
+
+    fun getRecentEmojis(): List<String> {
+        val raw = prefs.getString(KEY_RECENT_EMOJIS, null).orEmpty()
+        if (raw.isBlank()) return DEFAULT_RECENT_EMOJIS
+        return raw.split("\t").filter { it.isNotEmpty() }.take(36)
+    }
+
+    fun addRecentEmoji(emoji: String) {
+        val updated = mutableListOf(emoji)
+        getRecentEmojis().forEach { if (it != emoji) updated.add(it) }
+        prefs.edit().putString(KEY_RECENT_EMOJIS, updated.take(36).joinToString("\t")).apply()
+    }
+
+    fun loadCharFrequencies(): MutableMap<String, Int> {
+        val result = mutableMapOf<String, Int>()
+        val raw = prefs.getString(KEY_CHAR_FREQ, null) ?: return result
+        return try {
+            val json = JSONObject(raw)
+            val keys = json.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                result[k] = json.optInt(k, 0)
+            }
+            result
+        } catch (_: Exception) {
+            result
+        }
+    }
+
+    fun saveCharFrequencies(map: Map<String, Int>) {
+        // Cap stored entries to keep SharedPreferences compact
+        val trimmed = if (map.size > 1500) {
+            map.entries.sortedByDescending { it.value }.take(1200).associate { it.key to it.value }
+        } else {
+            map
+        }
+        val json = JSONObject()
+        trimmed.forEach { (k, v) -> json.put(k, v) }
+        prefs.edit().putString(KEY_CHAR_FREQ, json.toString()).apply()
+    }
+
+    fun registerListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+    }
+
+    fun unregisterListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
+        prefs.unregisterOnSharedPreferenceChangeListener(listener)
+    }
+
+    companion object {
+        const val PREFS_NAME = "cangvoice_prefs"
+        const val KEY_CJ_VERSION = "cj_version"
+        const val KEY_HEIGHT_PERCENT = "keyboard_height_percent"
+        const val KEY_FONT_SCALE_PERCENT = "key_font_scale_percent"
+        const val KEY_WIDTH_PERCENT = "keyboard_width_percent"
+        const val KEY_WIDTH_ALIGN = "keyboard_width_align"
+        const val KEY_BOTTOM_PADDING_DP = "keyboard_bottom_padding_dp"
+        const val KEY_CLIPBOARD_AUTO_SYNC = "clipboard_auto_sync"
+        const val KEY_CLIPBOARD_AUTO_EXPIRE = "clipboard_auto_expire"
+        const val KEY_CLIPBOARD_ITEMS = "clipboard_items"
+        const val KEY_HAPTIC_STRENGTH = "haptic_strength"
+        const val KEY_LAST_MODE = "last_input_mode"
+        const val KEY_AUTO_CAP_EN = "auto_cap_english"
+        const val KEY_UPDATE_FEED_URL = "update_feed_url"
+        const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
+        const val DEFAULT_UPDATE_FEED_URL =
+            "https://api.github.com/repos/ccymarcoccy/CangVoiceIME/releases/latest"
+        const val KEY_PUNCT_RULES = "punctuation_rules"
+        const val KEY_RECENT_EMOJIS = "recent_emojis"
+        const val KEY_CHAR_FREQ = "char_freq"
+
+        private val DEFAULT_RECENT_EMOJIS = listOf(
+            "😂", "❤️", "👍", "🙏", "😊", "😭", "🥰", "🤣",
+            "😘", "🎉", "👏", "🔥", "✨", "🤔", "😅", "👌",
+            "💪", "😁", "🥺", "😍", "😎", "🥳", "🤗", "💯"
+        )
+    }
+}

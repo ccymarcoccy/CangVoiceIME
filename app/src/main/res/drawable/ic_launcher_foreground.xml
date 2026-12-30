@@ -1,0 +1,55 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Keyboard outer body (centered inside 66dp adaptive safe zone) -->
+    <path
+        android:fillColor="#30000000"
+        android:pathData="M24,36 h60 a7,7 0 0 1 7,7 v26 a7,7 0 0 1 -7,7 h-60 a7,7 0 0 1 -7,-7 v-26 a7,7 0 0 1 7,-7 z" />
+
+    <path
+        android:fillColor="#F5F3FF"
+        android:pathData="M24,34 h60 a7,7 0 0 1 7,7 v26 a7,7 0 0 1 -7,7 h-60 a7,7 0 0 1 -7,-7 v-26 a7,7 0 0 1 7,-7 z" />
+
+    <!-- Subtle inner purple bezel -->
+    <path
+        android:fillColor="#2A1268"
+        android:pathData="M26,37 h56 a4.5,4.5 0 0 1 4.5,4.5 v25 a4.5,4.5 0 0 1 -4.5,4.5 h-56 a4.5,4.5 0 0 1 -4.5,-4.5 v-25 a4.5,4.5 0 0 1 4.5,-4.5 z" />
+
+    <!-- Row 1 keys (5 crisp rounded keycaps) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M25.5,41.5 h9 a1.8,1.8 0 0 1 1.8,1.8 v4.4 a1.8,1.8 0 0 1 -1.8,1.8 h-9 a1.8,1.8 0 0 1 -1.8,-1.8 v-4.4 a1.8,1.8 0 0 1 1.8,-1.8 z
+            M37.8,41.5 h9 a1.8,1.8 0 0 1 1.8,1.8 v4.4 a1.8,1.8 0 0 1 -1.8,1.8 h-9 a1.8,1.8 0 0 1 -1.8,-1.8 v-4.4 a1.8,1.8 0 0 1 1.8,-1.8 z
+            M50.1,41.5 h9 a1.8,1.8 0 0 1 1.8,1.8 v4.4 a1.8,1.8 0 0 1 -1.8,1.8 h-9 a1.8,1.8 0 0 1 -1.8,-1.8 v-4.4 a1.8,1.8 0 0 1 1.8,-1.8 z
+            M62.4,41.5 h9 a1.8,1.8 0 0 1 1.8,1.8 v4.4 a1.8,1.8 0 0 1 -1.8,1.8 h-9 a1.8,1.8 0 0 1 -1.8,-1.8 v-4.4 a1.8,1.8 0 0 1 1.8,-1.8 z
+            M74.7,41.5 h8 a1.8,1.8 0 0 1 1.8,1.8 v4.4 a1.8,1.8 0 0 1 -1.8,1.8 h-8 a1.8,1.8 0 0 1 -1.8,-1.8 v-4.4 a1.8,1.8 0 0 1 1.8,-1.8 z" />
+
+    <!-- Row 2 keys (4 slightly inset keys + lavender accent Enter key) -->
+    <path
+        android:fillColor="#EDE7F6"
+        android:pathData="M28.5,51.2 h9.2 a1.8,1.8 0 0 1 1.8,1.8 v4.2 a1.8,1.8 0 0 1 -1.8,1.8 h-9.2 a1.8,1.8 0 0 1 -1.8,-1.8 v-4.2 a1.8,1.8 0 0 1 1.8,-1.8 z
+            M41.1,51.2 h9.2 a1.8,1.8 0 0 1 1.8,1.8 v4.2 a1.8,1.8 0 0 1 -1.8,1.8 h-9.2 a1.8,1.8 0 0 1 -1.8,-1.8 v-4.2 a1.8,1.8 0 0 1 1.8,-1.8 z
+            M53.7,51.2 h9.2 a1.8,1.8 0 0 1 1.8,1.8 v4.2 a1.8,1.8 0 0 1 -1.8,1.8 h-9.2 a1.8,1.8 0 0 1 -1.8,-1.8 v-4.2 a1.8,1.8 0 0 1 1.8,-1.8 z" />
+    <path
+        android:fillColor="#B388FF"
+        android:pathData="M66.3,51.2 h16.4 a1.8,1.8 0 0 1 1.8,1.8 v4.2 a1.8,1.8 0 0 1 -1.8,1.8 h-16.4 a1.8,1.8 0 0 1 -1.8,-1.8 v-4.2 a1.8,1.8 0 0 1 1.8,-1.8 z" />
+
+    <!-- Bottom row: side modifier keys + signature Swipe Spacebar with L/R arrows -->
+    <path
+        android:fillColor="#D1C4E9"
+        android:pathData="M25.5,60.8 h9 a1.8,1.8 0 0 1 1.8,1.8 v4.1 a1.8,1.8 0 0 1 -1.8,1.8 h-9 a1.8,1.8 0 0 1 -1.8,-1.8 v-4.1 a1.8,1.8 0 0 1 1.8,-1.8 z
+            M73.5,60.8 h9.2 a1.8,1.8 0 0 1 1.8,1.8 v4.1 a1.8,1.8 0 0 1 -1.8,1.8 h-9.2 a1.8,1.8 0 0 1 -1.8,-1.8 v-4.1 a1.8,1.8 0 0 1 1.8,-1.8 z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M39.2,60.8 h29.6 a2,2 0 0 1 2,2 v3.7 a2,2 0 0 1 -2,2 h-29.6 a2,2 0 0 1 -2,-2 v-3.7 a2,2 0 0 1 2,-2 z" />
+    <!-- Signature left/right swipe chevrons on spacebar -->
+    <path
+        android:fillColor="#5E35B1"
+        android:pathData="M43.8,64.65 l3.2,-2.1 v4.2 z M64.2,64.65 l-3.2,-2.1 v4.2 z" />
+    <path
+        android:fillColor="#7E57C2"
+        android:pathData="M50,63.5 h8 a1.15,1.15 0 0 1 0,2.3 h-8 a1.15,1.15 0 0 1 0,-2.3 z" />
+</vector>

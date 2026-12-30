@@ -1,0 +1,28 @@
+<resources>
+    <string name="app_name">倉語輸入</string>
+    <string name="app_subtitle">CangVoice IME · 倉頡 / 英文 / 數字 / 語音</string>
+    <string name="subtype_cangjie">倉語輸入（倉頡 · 英文 · 數字）</string>
+
+    <string name="mode_cangjie">倉頡</string>
+    <string name="mode_cangjie3">倉頡三代</string>
+    <string name="mode_cangjie5">倉頡五代</string>
+    <string name="mode_english">EN</string>
+    <string name="mode_number">123</string>
+    <string name="mode_symbol">符號</string>
+
+    <string name="voice_listening_hk">聽寫中（廣東話）…</string>
+    <string name="voice_listening_en">Listening (English)…</string>
+    <string name="voice_tap_stop">按完成停止</string>
+    <string name="voice_done">完成</string>
+    <string name="voice_revert">還原原字</string>
+    <string name="voice_no_permission">請先開啟麥克風權限</string>
+    <string name="voice_unavailable">此裝置未安裝 Google 語音辨識服務</string>
+
+    <string name="gboard_stickers_label">貼圖 / GIF</string>
+    <string name="gboard_not_found">未偵測到 Gboard，已切換至下一個輸入法</string>
+
+    <string name="rules_title">自訂語音標點詞表</string>
+    <string name="settings_enable_ime">步驟 1：啟用「倉語輸入」</string>
+    <string name="settings_select_ime">步驟 2：切換預設輸入法為「倉語輸入」</string>
+    <string name="settings_grant_mic">步驟 3：允許麥克風權限（語音聽寫）</string>
+</resources>

@@ -1,0 +1,371 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/keyboardOuterShell"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@color/kb_bg">
+
+    <LinearLayout
+        android:id="@+id/keyboardRoot"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:background="@color/kb_bg"
+        android:orientation="vertical">
+
+        <!-- Top toolbar: left (candidates or quick icons) + right (always-visible Mic button) -->
+        <LinearLayout
+            android:id="@+id/toolbarRow"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:background="@color/kb_toolbar_bg"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp">
+
+            <!-- Cangjie composing code badge -->
+            <TextView
+                android:id="@+id/composingBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="28dp"
+                android:layout_marginEnd="6dp"
+                android:background="@color/kb_space_pill"
+                android:gravity="center"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:textColor="@color/kb_space_pill_text"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <!-- Candidate strip (shown when composing or showing associations) -->
+            <HorizontalScrollView
+                android:id="@+id/candidateScroll"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:scrollbars="none"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/candidateContainer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+
+            <!-- Quick actions strip (shown when candidate bar is empty) -->
+            <LinearLayout
+                android:id="@+id/quickActionsBar"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageButton
+                    android:id="@+id/btnSettings"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="?android:attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="設定"
+                    android:padding="7dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_settings"
+                    android:tint="@color/kb_icon_tint" />
+
+                <ImageButton
+                    android:id="@+id/btnClipboardTop"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="?android:attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="剪貼簿"
+                    android:padding="7dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_clipboard"
+                    android:tint="@color/kb_icon_tint" />
+
+                <ImageButton
+                    android:id="@+id/btnResizeTop"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="?android:attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="調校大細高低"
+                    android:padding="7dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_resize"
+                    android:tint="@color/kb_icon_tint" />
+
+                <ImageButton
+                    android:id="@+id/btnStickersTop"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="?android:attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/gboard_stickers_label"
+                    android:padding="7dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_stickers"
+                    android:tint="@color/kb_icon_tint" />
+
+                <!-- One-tap quick paste chip (appears when new text is copied) -->
+                <TextView
+                    android:id="@+id/btnQuickPaste"
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
+                    android:layout_marginStart="4dp"
+                    android:background="@color/kb_space_pill"
+                    android:ellipsize="end"
+                    android:gravity="center"
+                    android:maxWidth="128dp"
+                    android:paddingStart="9dp"
+                    android:paddingEnd="9dp"
+                    android:singleLine="true"
+                    android:textColor="@color/kb_space_pill_text"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
+                <!-- One-tap revert punctuation button (shown after voice punctuation fires) -->
+                <TextView
+                    android:id="@+id/btnRevertVoice"
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
+                    android:layout_marginStart="4dp"
+                    android:background="@color/kb_chip_bg"
+                    android:drawableStart="@drawable/ic_undo"
+                    android:drawablePadding="3dp"
+                    android:drawableTint="@color/kb_chip_text"
+                    android:gravity="center"
+                    android:paddingStart="7dp"
+                    android:paddingEnd="9dp"
+                    android:text="@string/voice_revert"
+                    android:textColor="@color/kb_chip_text"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <!-- Dedicated Google SpeechRecognizer voice input button -->
+            <ImageButton
+                android:id="@+id/btnMic"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="語音輸入"
+                android:padding="7dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_mic"
+                android:tint="@color/kb_icon_tint" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="0.5dp"
+            android:background="@color/kb_divider" />
+
+        <!-- Main swappable body area (Keyboard / Voice / Emoji / Clipboard / Resize) -->
+        <FrameLayout
+            android:id="@+id/mainArea"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <!-- 1. Primary Keyboard View -->
+            <LinearLayout
+                android:id="@+id/keyboardContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingBottom="4dp">
+
+                <com.cangvoice.ime.ime.KeyboardCanvasView
+                    android:id="@+id/keyboardCanvas"
+                    android:layout_width="match_parent"
+                    android:layout_height="172dp" />
+
+                <!-- Consistent bottom row across ALL 3 modes so spacebar swipe muscle memory stays identical -->
+                <LinearLayout
+                    android:id="@+id/bottomRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp">
+
+                    <ImageButton
+                        android:id="@+id/btnEmojiBottom"
+                        android:layout_width="48dp"
+                        android:layout_height="44dp"
+                        android:background="@color/kb_key_special_bg"
+                        android:contentDescription="Emoji"
+                        android:padding="10dp"
+                        android:scaleType="centerInside"
+                        android:src="@drawable/ic_emoji"
+                        android:tint="@color/kb_key_text" />
+
+                    <com.cangvoice.ime.ime.SwipeSpaceBarView
+                        android:id="@+id/swipeSpaceBar"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginStart="2dp"
+                        android:layout_marginEnd="2dp"
+                        android:layout_weight="1" />
+
+                    <TextView
+                        android:id="@+id/btnEnter"
+                        android:layout_width="68dp"
+                        android:layout_height="40dp"
+                        android:background="@color/kb_key_accent_bg"
+                        android:gravity="center"
+                        android:text="⏎"
+                        android:textColor="@color/kb_key_accent_text"
+                        android:textSize="18sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- 2. In-keyboard Continuous Voice Dictation Overlay -->
+            <LinearLayout
+                android:id="@+id/voiceOverlay"
+                android:layout_width="match_parent"
+                android:layout_height="224dp"
+                android:background="@color/kb_voice_bg"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:padding="16dp"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <View
+                        android:id="@+id/voicePulseDot"
+                        android:layout_width="10dp"
+                        android:layout_height="10dp"
+                        android:layout_marginEnd="8dp"
+                        android:background="@color/kb_voice_active" />
+
+                    <TextView
+                        android:id="@+id/voiceStatusText"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/voice_listening_hk"
+                        android:textColor="@color/kb_voice_text"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/btnVoiceLangToggle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="30dp"
+                        android:background="@color/kb_chip_bg"
+                        android:gravity="center"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:text="粵語 ⇄ EN"
+                        android:textColor="@color/kb_chip_text"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/voicePartialPreview"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_marginTop="12dp"
+                    android:layout_marginBottom="12dp"
+                    android:layout_weight="1"
+                    android:ellipsize="start"
+                    android:gravity="center"
+                    android:maxLines="4"
+                    android:text="直接講「逗號」「句號」「問號」「換行」會自動轉成符號"
+                    android:textColor="@color/kb_key_subtext"
+                    android:textSize="15sp" />
+
+                <ProgressBar
+                    android:id="@+id/voiceLevelBar"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="6dp"
+                    android:layout_marginBottom="14dp"
+                    android:max="100"
+                    android:progress="15"
+                    android:progressTint="@color/kb_voice_active" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/btnVoiceRevertOverlay"
+                        android:layout_width="wrap_content"
+                        android:layout_height="40dp"
+                        android:background="@color/kb_chip_bg"
+                        android:gravity="center"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:text="@string/voice_revert"
+                        android:textColor="@color/kb_chip_text"
+                        android:textSize="13sp"
+                        android:visibility="invisible" />
+
+                    <View
+                        android:layout_width="0dp"
+                        android:layout_height="1dp"
+                        android:layout_weight="1" />
+
+                    <TextView
+                        android:id="@+id/btnVoiceBackspace"
+                        android:layout_width="48dp"
+                        android:layout_height="40dp"
+                        android:layout_marginEnd="10dp"
+                        android:background="@color/kb_key_special_bg"
+                        android:gravity="center"
+                        android:text="⌫"
+                        android:textColor="@color/kb_key_text"
+                        android:textSize="18sp" />
+
+                    <TextView
+                        android:id="@+id/btnVoiceDone"
+                        android:layout_width="96dp"
+                        android:layout_height="40dp"
+                        android:background="@color/kb_key_accent_bg"
+                        android:gravity="center"
+                        android:text="@string/voice_done"
+                        android:textColor="@color/kb_key_accent_text"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- 3. Native Google Noto Color Emoji Panel -->
+            <com.cangvoice.ime.ime.EmojiPanelView
+                android:id="@+id/emojiPanel"
+                android:layout_width="match_parent"
+                android:layout_height="224dp"
+                android:visibility="gone" />
+
+            <!-- 4. Gboard-style Auto-Sync Clipboard Panel -->
+            <com.cangvoice.ime.ime.ClipboardPanelView
+                android:id="@+id/clipboardPanel"
+                android:layout_width="match_parent"
+                android:layout_height="224dp"
+                android:visibility="gone" />
+
+            <!-- 5. In-keyboard Live Size / Width / Height / Position Adjuster -->
+            <com.cangvoice.ime.ime.ResizePanelView
+                android:id="@+id/resizePanel"
+                android:layout_width="match_parent"
+                android:layout_height="224dp"
+                android:visibility="gone" />
+        </FrameLayout>
+    </LinearLayout>
+</FrameLayout>
