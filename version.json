@@ -1,7 +1,7 @@
 {
-  "version": "2.0.0",
-  "versionCode": 16,
-  "apkUrl": "https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/CangVoiceIME-2.0.0.apk",
-  "sizeBytes": 2774200,
-  "notes": "倉語輸入 v2.0.0 全方位升級（Release R8 壓縮版，僅 2.7 MB）：\n• 雙手拇指多點觸控不漏字＋⌫ 左滑一格即刪整個英文單字／詞組\n• 25,000 詞英文詞庫＋容錯拼寫建議（設定可開空格自動糾正，按 ⌫ 即還原）＋雙擊空格插入「. 」\n• 長按「。」／「.」浮動快選常用標點列\n• 候選字「⌄」5 欄展開格＋新增 110+ 港式廣東話高頻詞組\n• 語音聽寫粵語智能自動斷句加標點（？／。，唔會重複、可一鍵還原）\n• 類 Gboard 文字編輯面板（4 向游標／選取／全選／複製／剪下／貼上，可於工具列自訂顯示）\n• 設定頁新增一鍵 JSON 匯出／匯入換機備份（含個人學習記憶與標點規則）"
+  "version": "2.0.1",
+  "versionCode": 17,
+  "apkUrl": "https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/CangVoiceIME-2.0.1.apk",
+  "sizeBytes": 2774284,
+  "notes": "倉語輸入 v2.0.1 修正（Release R8 2.7 MB）：\n• 跟足 Gboard：語音聽寫時文字只直接顯示於 App 文字輸入框，頂部工具列唔再重複顯示講緊嘅字\n• 修正語音聽寫期間左邊工具列圖示同語音列同時出現擠埋一齊嘅問題"
 }
