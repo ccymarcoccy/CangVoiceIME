@@ -1,7 +1,7 @@
 {
-  "version": "2.0.2",
-  "versionCode": 18,
-  "apkUrl": "https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/CangVoiceIME-2.0.2.apk",
-  "sizeBytes": 2783144,
-  "notes": "倉語輸入 v2.0.2 優化（Release R8 2.7 MB）：\n• 複製文字後唔再於頂部工具列右側長期顯示「貼上：…」氣泡，保持 7 格工具列乾淨均分\n• 剪貼簿面板支援左右滑動手勢即時刪除未釘選項目（已釘選項目自動鎖定保護，刪除後唔會重複彈返出嚟）"
+  "version": "2.0.3",
+  "versionCode": 19,
+  "apkUrl": "https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/CangVoiceIME-2.0.3.apk",
+  "sizeBytes": 2924387,
+  "notes": "倉語輸入 v2.0.3 重大升級（Release R8 2.8 MB）：\n• 倉頡連綿不絕整句輸入大升級：全新 Viterbi Beam Search 解碼引擎＋7,500 繁體粵語字頻庫＋22,000 詞組庫，上限放寬至 160 碼（可一口氣連打整段長句，並防 App 中途清走緩衝）\n• 剪貼簿已釘選文字隨時編輯：每張釘選卡片新增「編輯」掣（亦可長按編輯）及設定頁「管理已釘選文字／新增釘選」\n• 下一行（↵）預設純分行唔會立刻傳送，聊天室直接插入換行符防誤傳\n• 鍵盤高度預設改為 85%（滑桿範圍放寬至 65%–140%，底排按比例微調）"
 }
