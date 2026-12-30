@@ -124,6 +124,44 @@ class SettingsActivity : AppCompatActivity() {
             prefs.clipboardAutoExpire = isChecked
         }
 
+        // Theme selector
+        when (prefs.keyboardThemeId) {
+            "purple" -> binding.rbThemePurple.isChecked = true
+            "oled" -> binding.rbThemeOled.isChecked = true
+            "mint" -> binding.rbThemeMint.isChecked = true
+            "sakura" -> binding.rbThemeSakura.isChecked = true
+            else -> binding.rbThemeSystem.isChecked = true
+        }
+        binding.rgTheme.setOnCheckedChangeListener { _, checkedId ->
+            prefs.keyboardThemeId = when (checkedId) {
+                R.id.rbThemePurple -> "purple"
+                R.id.rbThemeOled -> "oled"
+                R.id.rbThemeMint -> "mint"
+                R.id.rbThemeSakura -> "sakura"
+                else -> "system"
+            }
+        }
+
+        // Cangjie keycap layout selector
+        when (prefs.keycapLayoutId) {
+            "english_primary" -> binding.rbLayoutEnglishPrimary.isChecked = true
+            "radical_only" -> binding.rbLayoutRadicalOnly.isChecked = true
+            else -> binding.rbLayoutRadicalPrimary.isChecked = true
+        }
+        binding.rgKeycapLayout.setOnCheckedChangeListener { _, checkedId ->
+            prefs.keycapLayoutId = when (checkedId) {
+                R.id.rbLayoutEnglishPrimary -> "english_primary"
+                R.id.rbLayoutRadicalOnly -> "radical_only"
+                else -> "radical_primary"
+            }
+        }
+
+        // Optional top 1–0 number row
+        binding.swNumberRow.isChecked = prefs.showNumberRow
+        binding.swNumberRow.setOnCheckedChangeListener { _, isChecked ->
+            prefs.showNumberRow = isChecked
+        }
+
         // Cangjie 3 vs 5
         if (prefs.cangjieVersion == 5) {
             binding.rbCj5.isChecked = true

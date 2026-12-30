@@ -64,4 +64,26 @@ class SpokenPunctuationConverterTest {
         val res = c.convert("你好逗號")
         assertEquals("你好逗號", res.convertedText)
     }
+
+    @Test
+    fun convertsNewSymbolsSpokenEmojisAndUndoCommand() {
+        val res = converter.convert("開書名號香港故事關書名號八十巴仙笑喊俾讚")
+        assertEquals("《香港故事》八十%😂👍", res.convertedText)
+
+        val undo = converter.convert("還原標點")
+        assertEquals(listOf(PunctuationRule.CMD_UNDO_PUNCT), undo.commands)
+
+        // Default submit command is disabled to prevent accidental message sending
+        val send = converter.convert("語音傳送")
+        assertTrue(send.commands.isEmpty())
+    }
+
+    @Test
+    fun mergesMissingDefaultRulesWithoutOverwritingUserPreference() {
+        val oldList = listOf(PunctuationRule("zh_comma", "逗號", "，", enabled = false))
+        val merged = PunctuationRule.mergeMissingDefaults(oldList)
+        assertFalse(merged.first { it.id == "zh_comma" }.enabled)
+        assertTrue(merged.any { it.id == "zh_open_book" })
+        assertTrue(merged.any { it.id == "zh_undo_punct" })
+    }
 }

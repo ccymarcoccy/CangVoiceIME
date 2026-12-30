@@ -201,6 +201,8 @@ class PunctuationRulesActivity : AppCompatActivity() {
                 PunctuationRule.CMD_DELETE_LAST_SENTENCE -> "[指令] 刪除上一句"
                 PunctuationRule.CMD_DELETE_LAST_CHAR -> "[指令] 刪除上一個字"
                 PunctuationRule.CMD_CLEAR_SESSION -> "[指令] 全部刪除"
+                PunctuationRule.CMD_UNDO_PUNCT -> "[指令] 還原標點為原字"
+                PunctuationRule.CMD_SUBMIT_ENTER -> "[指令] 觸發傳送／Enter"
                 else -> when (rule.output) {
                     "\n" -> "換行 (↵)"
                     "\n\n" -> "分段 (↵↵)"

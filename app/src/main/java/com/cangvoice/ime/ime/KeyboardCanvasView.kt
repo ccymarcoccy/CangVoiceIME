@@ -13,17 +13,17 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.PopupWindow
 import android.widget.TextView
-import androidx.core.content.ContextCompat
-import com.cangvoice.ime.R
 import com.cangvoice.ime.data.CangjieDictionary
 import com.cangvoice.ime.model.InputMode
+import com.cangvoice.ime.model.KeycapLayout
 
 /**
  * High-performance custom-drawn keyboard surface covering:
- * - Cangjie (radical primary + small English secondary, `*` wildcard, repeat backspace)
+ * - Cangjie (3 selectable keycap layouts: Radical primary, English primary, Radical only)
  * - English (QWERTY with Shift / CapsLock + repeat backspace)
+ * - Optional top 1–0 number row for Cangjie & English modes
  * - Number (3x4 big numpad with common math keys + toggle to full punctuation/symbol page)
- * - Symbol page (Chinese + English punctuation)
+ * - Dynamic KeyboardPalette theming and live font scaling
  */
 class KeyboardCanvasView @JvmOverloads constructor(
     context: Context,
@@ -44,7 +44,8 @@ class KeyboardCanvasView @JvmOverloads constructor(
         val output: String = label,
         val subLabel: String? = null,
         val weight: Float = 1f,
-        val kind: KeyKind = KeyKind.NORMAL
+        val kind: KeyKind = KeyKind.NORMAL,
+        val isDigitRow: Boolean = false
     )
 
     enum class KeyKind {
@@ -58,10 +59,13 @@ class KeyboardCanvasView @JvmOverloads constructor(
 
     var listener: Listener? = null
 
+    private var palette: KeyboardPalette = KeyboardPalette.resolve(context, KeyboardTheme.SYSTEM)
     private var mode: InputMode = InputMode.CANGJIE
     private var showSymbolSubpage: Boolean = false
-    private var shiftState: Int = 0 // 0=lower, 1=shift, 2=caps lock
+    private var shiftState: Int = 0
     private var fontScale: Float = 1.0f
+    private var keycapLayout: KeycapLayout = KeycapLayout.RADICAL_PRIMARY
+    private var showNumberRow: Boolean = false
 
     private val laidOutKeys = mutableListOf<LaidOutKey>()
     private var activeKey: LaidOutKey? = null
@@ -71,11 +75,6 @@ class KeyboardCanvasView @JvmOverloads constructor(
 
     private fun sp(value: Float): Float =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, resources.displayMetrics)
-
-    fun setFontScale(scale: Float) {
-        fontScale = scale.coerceIn(0.8f, 1.35f)
-        invalidate()
-    }
 
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -101,6 +100,26 @@ class KeyboardCanvasView @JvmOverloads constructor(
     private var popupWindow: PopupWindow? = null
     private var popupText: TextView? = null
 
+    fun applyPalette(newPalette: KeyboardPalette) {
+        palette = newPalette
+        invalidate()
+    }
+
+    fun setFontScale(scale: Float) {
+        fontScale = scale.coerceIn(0.8f, 1.35f)
+        invalidate()
+    }
+
+    fun setCangjieDisplayOptions(layout: KeycapLayout, numberRow: Boolean) {
+        val changed = keycapLayout != layout || showNumberRow != numberRow
+        keycapLayout = layout
+        showNumberRow = numberRow
+        if (changed) {
+            layoutKeys(width, height)
+            invalidate()
+        }
+    }
+
     fun setState(mode: InputMode, showSymbolSubpage: Boolean, shiftState: Int) {
         this.mode = mode
         this.showSymbolSubpage = showSymbolSubpage
@@ -113,6 +132,21 @@ class KeyboardCanvasView @JvmOverloads constructor(
         super.onSizeChanged(w, h, oldw, oldh)
         layoutKeys(w, h)
     }
+
+    private fun cangjieKey(c: Char): KeyDef {
+        val rad = CangjieDictionary.RADICAL_MAP[c] ?: c.toString()
+        val eng = c.uppercaseChar().toString()
+        return when (keycapLayout) {
+            KeycapLayout.RADICAL_PRIMARY -> KeyDef(label = rad, output = c.toString(), subLabel = eng)
+            KeycapLayout.ENGLISH_PRIMARY -> KeyDef(label = eng, output = c.toString(), subLabel = rad)
+            KeycapLayout.RADICAL_ONLY -> KeyDef(label = rad, output = c.toString(), subLabel = null)
+        }
+    }
+
+    private fun numberRow(): List<KeyDef> =
+        listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0").map {
+            KeyDef(label = it, output = it, kind = KeyKind.NORMAL, isDigitRow = true)
+        }
 
     private fun buildRows(): List<List<KeyDef>> {
         if (mode == InputMode.NUMBER && showSymbolSubpage) {
@@ -128,33 +162,17 @@ class KeyboardCanvasView @JvmOverloads constructor(
             )
         }
 
+        val optionalDigit = if (showNumberRow) listOf(numberRow()) else emptyList()
+
         return when (mode) {
-            InputMode.CANGJIE -> listOf(
-                listOf('q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p').map { c ->
-                    KeyDef(
-                        label = CangjieDictionary.RADICAL_MAP[c] ?: c.toString(),
-                        output = c.toString(),
-                        subLabel = c.uppercaseChar().toString()
-                    )
-                },
+            InputMode.CANGJIE -> optionalDigit + listOf(
+                listOf('q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p').map(::cangjieKey),
                 listOf(KeyDef("", kind = KeyKind.SPACER, weight = 0.45f)) +
-                    listOf('a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l').map { c ->
-                        KeyDef(
-                            label = CangjieDictionary.RADICAL_MAP[c] ?: c.toString(),
-                            output = c.toString(),
-                            subLabel = c.uppercaseChar().toString()
-                        )
-                    } +
+                    listOf('a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l').map(::cangjieKey) +
                     listOf(KeyDef("", kind = KeyKind.SPACER, weight = 0.45f)),
                 listOf(
                     KeyDef("＊", output = "*", subLabel = "萬用", kind = KeyKind.SPECIAL, weight = 1.3f)
-                ) + listOf('z', 'x', 'c', 'v', 'b', 'n', 'm').map { c ->
-                    KeyDef(
-                        label = CangjieDictionary.RADICAL_MAP[c] ?: c.toString(),
-                        output = c.toString(),
-                        subLabel = c.uppercaseChar().toString()
-                    )
-                } + listOf(
+                ) + listOf('z', 'x', 'c', 'v', 'b', 'n', 'm').map(::cangjieKey) + listOf(
                     KeyDef("⌫", kind = KeyKind.BACKSPACE, weight = 1.5f)
                 )
             )
@@ -167,7 +185,7 @@ class KeyboardCanvasView @JvmOverloads constructor(
                     1 -> "⬆"
                     else -> "⇧"
                 }
-                listOf(
+                optionalDigit + listOf(
                     listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p").map(::ch),
                     listOf(KeyDef("", kind = KeyKind.SPACER, weight = 0.45f)) +
                         listOf("a", "s", "d", "f", "g", "h", "j", "k", "l").map(::ch) +
@@ -218,16 +236,23 @@ class KeyboardCanvasView @JvmOverloads constructor(
         val rows = buildRows()
         val rowCount = rows.size
         val hGap = 4f * density
-        val vGap = 6f * density
+        val vGap = 5f * density
         val padH = 4f * density
         val padV = 4f * density
 
-        val rowHeight = (h - padV * 2 - vGap * (rowCount - 1)) / rowCount
+        val hasCompactTopRow = showNumberRow && mode != InputMode.NUMBER
+        val rowWeights = rows.mapIndexed { idx, _ ->
+            if (hasCompactTopRow && idx == 0) 0.78f else 1.0f
+        }
+        val totalRowWeight = rowWeights.sum()
+        val usableH = h - padV * 2 - vGap * (rowCount - 1)
+
+        var top = padV
         rows.forEachIndexed { rIdx, row ->
+            val rowHeight = usableH * (rowWeights[rIdx] / totalRowWeight)
             val totalWeight = row.sumOf { it.weight.toDouble() }.toFloat()
             val availW = w - padH * 2
             var cursorX = padH
-            val top = padV + rIdx * (rowHeight + vGap)
             for (k in row) {
                 val kw = availW * (k.weight / totalWeight)
                 if (k.kind != KeyKind.SPACER) {
@@ -236,14 +261,14 @@ class KeyboardCanvasView @JvmOverloads constructor(
                 }
                 cursorX += kw
             }
+            top += rowHeight + vGap
         }
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        shadowPaint.color = ContextCompat.getColor(context, R.color.kb_key_shadow)
+        shadowPaint.color = palette.shadow
         val corner = 7f * density
-
         val isNumpad = mode == InputMode.NUMBER && !showSymbolSubpage
 
         for (item in laidOutKeys) {
@@ -251,38 +276,40 @@ class KeyboardCanvasView @JvmOverloads constructor(
             val def = item.def
             val r = item.bounds
 
-            val bgRes = when {
+            val bgColor = when {
                 def.kind == KeyKind.SHIFT && shiftState > 0 ->
-                    if (isPressed) R.color.kb_key_accent_pressed else R.color.kb_key_accent_bg
+                    if (isPressed) palette.accentPressed else palette.accentBg
+                def.isDigitRow ->
+                    if (isPressed) palette.specialPressed else palette.specialBg
                 def.kind == KeyKind.NORMAL ->
-                    if (isPressed) R.color.kb_key_pressed else R.color.kb_key_bg
+                    if (isPressed) palette.keyPressed else palette.keyBg
                 else ->
-                    if (isPressed) R.color.kb_key_special_pressed else R.color.kb_key_special_bg
+                    if (isPressed) palette.specialPressed else palette.specialBg
             }
 
-            // Key drop shadow
-            canvas.drawRoundRect(
-                r.left, r.top + 1.5f * density, r.right, r.bottom + 1.5f * density,
-                corner, corner, shadowPaint
-            )
-            // Key face
-            keyPaint.color = ContextCompat.getColor(context, bgRes)
+            if (palette.shadow != 0) {
+                canvas.drawRoundRect(
+                    r.left, r.top + 1.5f * density, r.right, r.bottom + 1.5f * density,
+                    corner, corner, shadowPaint
+                )
+            }
+            keyPaint.color = bgColor
             canvas.drawRoundRect(r, corner, corner, keyPaint)
 
-            // Primary label
-            val primaryColor = if (def.kind == KeyKind.SHIFT && shiftState > 0) {
-                ContextCompat.getColor(context, R.color.kb_key_accent_text)
+            mainTextPaint.color = if (def.kind == KeyKind.SHIFT && shiftState > 0) {
+                palette.accentText
             } else {
-                ContextCompat.getColor(context, R.color.kb_key_text)
+                palette.keyText
             }
-            mainTextPaint.color = primaryColor
             mainTextPaint.isFakeBoldText = isNumpad && def.kind == KeyKind.NORMAL
 
             val textSizeSp = when {
+                def.isDigitRow -> 15.5f
                 isNumpad && def.kind == KeyKind.NORMAL -> 22f
                 def.label.length >= 2 && def.kind != KeyKind.NORMAL -> 13f
                 def.label.length >= 2 -> 15f
-                mode == InputMode.CANGJIE && def.kind == KeyKind.NORMAL -> 19f
+                mode == InputMode.CANGJIE && def.kind == KeyKind.NORMAL && keycapLayout == KeycapLayout.RADICAL_ONLY -> 20.5f
+                mode == InputMode.CANGJIE && def.kind == KeyKind.NORMAL -> 18.5f
                 else -> 20f
             }
             mainTextPaint.textSize = sp(textSizeSp * fontScale)
@@ -291,11 +318,20 @@ class KeyboardCanvasView @JvmOverloads constructor(
             val baseline = r.centerY() + yOffset - (fm.ascent + fm.descent) / 2f
             canvas.drawText(def.label, r.centerX(), baseline, mainTextPaint)
 
-            // Sub-label (English letter hint on Cangjie keys)
             if (def.subLabel != null) {
-                subTextPaint.color = ContextCompat.getColor(context, R.color.kb_key_subtext)
-                subTextPaint.textSize = sp((if (def.subLabel.length > 1) 8f else 9.5f) * fontScale.coerceAtMost(1.2f))
-                canvas.drawText(def.subLabel, r.right - 3.5f * density, r.top + 11f * density * fontScale.coerceAtMost(1.15f), subTextPaint)
+                subTextPaint.color = palette.subText
+                val subSp = when {
+                    def.subLabel.length > 1 -> 8f
+                    keycapLayout == KeycapLayout.ENGLISH_PRIMARY -> 10.5f
+                    else -> 9.5f
+                }
+                subTextPaint.textSize = sp(subSp * fontScale.coerceAtMost(1.2f))
+                canvas.drawText(
+                    def.subLabel,
+                    r.right - 3.5f * density,
+                    r.top + 11f * density * fontScale.coerceAtMost(1.15f),
+                    subTextPaint
+                )
             }
         }
     }
@@ -369,7 +405,6 @@ class KeyboardCanvasView @JvmOverloads constructor(
 
     private fun findNearestKey(x: Float, y: Float): LaidOutKey? {
         laidOutKeys.firstOrNull { it.bounds.contains(x, y) }?.let { return it }
-        // Slightly forgiving nearest-key lookup for edge touches
         return laidOutKeys.minByOrNull { k ->
             val dx = x - k.bounds.centerX()
             val dy = y - k.bounds.centerY()
@@ -387,8 +422,6 @@ class KeyboardCanvasView @JvmOverloads constructor(
             val tv = TextView(context).apply {
                 gravity = Gravity.CENTER
                 textSize = 24f
-                setTextColor(ContextCompat.getColor(context, R.color.kb_key_text))
-                setBackgroundColor(ContextCompat.getColor(context, R.color.kb_popup_bg))
                 elevation = 8f * density
             }
             popupText = tv
@@ -400,8 +433,8 @@ class KeyboardCanvasView @JvmOverloads constructor(
         val pw = popupWindow ?: return
         popupText?.apply {
             text = key.def.label
-            setTextColor(ContextCompat.getColor(context, R.color.kb_key_text))
-            setBackgroundColor(ContextCompat.getColor(context, R.color.kb_popup_bg))
+            setTextColor(palette.keyText)
+            setBackgroundColor(palette.popupBg)
         }
         val loc = IntArray(2)
         getLocationInWindow(loc)

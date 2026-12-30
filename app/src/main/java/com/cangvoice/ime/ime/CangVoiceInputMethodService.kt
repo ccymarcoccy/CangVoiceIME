@@ -32,6 +32,7 @@ import com.cangvoice.ime.data.EnglishDictionary
 import com.cangvoice.ime.data.PrefsManager
 import com.cangvoice.ime.data.SystemClipboardWatcher
 import com.cangvoice.ime.model.InputMode
+import com.cangvoice.ime.model.KeycapLayout
 import com.cangvoice.ime.model.PunctuationRule
 import com.cangvoice.ime.ui.SettingsActivity
 import com.cangvoice.ime.voice.SpokenPunctuationConverter
@@ -367,6 +368,7 @@ class CangVoiceInputMethodService : InputMethodService(),
 
         updateEnterLabel(info)
         updateAutoCapitalization()
+        applyThemePalette()
         applyKeyboardSizing()
         refreshKeyboardState()
     }
@@ -398,6 +400,13 @@ class CangVoiceInputMethodService : InputMethodService(),
             PrefsManager.KEY_BOTTOM_PADDING_DP -> mainHandler.post {
                 applyKeyboardSizing()
                 resizePanel?.syncFromPrefs()
+            }
+            PrefsManager.KEY_THEME_ID -> mainHandler.post {
+                applyThemePalette()
+            }
+            PrefsManager.KEY_KEYCAP_LAYOUT,
+            PrefsManager.KEY_SHOW_NUMBER_ROW -> mainHandler.post {
+                refreshKeyboardState()
             }
             PrefsManager.KEY_CJ_VERSION -> Thread {
                 cangjieDict.ensureLoaded(prefs.cangjieVersion)
@@ -612,16 +621,12 @@ class CangVoiceInputMethodService : InputMethodService(),
         candidateScroll?.scrollTo(0, 0)
 
         val d = resources.displayMetrics.density
+        val palette = KeyboardPalette.resolve(this, KeyboardTheme.fromId(prefs.keyboardThemeId))
         items.forEachIndexed { idx, word ->
             val tv = TextView(this).apply {
                 text = word
                 textSize = if (isCangjie) 18f else 15.5f
-                setTextColor(
-                    ContextCompat.getColor(
-                        this@CangVoiceInputMethodService,
-                        if (idx == 0) R.color.kb_key_accent_bg else R.color.kb_key_text
-                    )
-                )
+                setTextColor(if (idx == 0) palette.accentBg else palette.keyText)
                 isSingleLine = true
                 gravity = Gravity.CENTER
                 val pH = (12 * d).toInt()
@@ -751,6 +756,8 @@ class CangVoiceInputMethodService : InputMethodService(),
                         lastDictatedSegmentLen = 0
                     }
                 }
+                PunctuationRule.CMD_UNDO_PUNCT -> revertLastVoicePunctuation()
+                PunctuationRule.CMD_SUBMIT_ENTER -> handleEnterKey()
             }
         }
 
@@ -917,6 +924,8 @@ class CangVoiceInputMethodService : InputMethodService(),
     // ---- Visual & sizing helpers ----
 
     private fun refreshKeyboardState(animateSpacebar: Boolean = false) {
+        val layout = KeycapLayout.fromId(prefs.keycapLayoutId)
+        keyboardCanvas?.setCangjieDisplayOptions(layout, prefs.showNumberRow)
         keyboardCanvas?.setState(currentMode, showSymbolSubpage, shiftState)
         val badgeOverride = if (currentMode == InputMode.NUMBER && showSymbolSubpage) {
             getString(R.string.mode_symbol)
@@ -925,6 +934,76 @@ class CangVoiceInputMethodService : InputMethodService(),
         }
         swipeSpaceBar?.setMode(currentMode, animate = animateSpacebar)
         swipeSpaceBar?.setLabelOverride(badgeOverride)
+    }
+
+    private fun applyThemePalette() {
+        val theme = KeyboardTheme.fromId(prefs.keyboardThemeId)
+        val p = KeyboardPalette.resolve(this, theme)
+        val v = window?.window?.decorView?.findViewById<View>(R.id.keyboardRoot) ?: keyboardRoot
+        val root = keyboardRoot ?: v
+
+        outerShell?.setBackgroundColor(p.bg)
+        root?.setBackgroundColor(p.bg)
+        keyboardContainer?.setBackgroundColor(p.bg)
+        root?.findViewById<View>(R.id.toolbarRow)?.setBackgroundColor(p.toolbarBg)
+        voiceOverlay?.setBackgroundColor(p.overlayBg)
+        emojiPanel?.setBackgroundColor(p.bg)
+        clipboardPanel?.setBackgroundColor(p.bg)
+        resizePanel?.setBackgroundColor(p.overlayBg)
+
+        keyboardCanvas?.applyPalette(p)
+        swipeSpaceBar?.applyPalette(p)
+
+        // Toolbar icon tints
+        listOf(
+            R.id.btnSettings,
+            R.id.btnClipboardTop,
+            R.id.btnResizeTop,
+            R.id.btnStickersTop
+        ).forEach { id ->
+            root?.findViewById<ImageButton>(id)?.setColorFilter(p.iconTint)
+        }
+        btnMic?.setColorFilter(if (voiceManager.isListening()) p.voiceActive else p.iconTint)
+
+        // Rounded colored buttons & badges
+        applyColorRoundedBg(root?.findViewById(R.id.btnEmojiBottom), p.specialBg, 7f)
+        root?.findViewById<ImageButton>(R.id.btnEmojiBottom)?.setColorFilter(p.keyText)
+        applyColorRoundedBg(btnEnter, p.accentBg, 7f)
+        btnEnter?.setTextColor(p.accentText)
+
+        applyColorRoundedBg(composingBadge, p.pillBg, 12f)
+        composingBadge?.setTextColor(p.pillText)
+
+        applyColorRoundedBg(btnQuickPaste, p.pillBg, 12f)
+        btnQuickPaste?.setTextColor(p.pillText)
+
+        applyColorRoundedBg(btnRevertVoice, p.chipBg, 12f)
+        btnRevertVoice?.setTextColor(p.chipText)
+
+        applyColorRoundedBg(btnVoiceRevertOverlay, p.chipBg, 8f)
+        btnVoiceRevertOverlay?.setTextColor(p.chipText)
+
+        applyColorRoundedBg(btnVoiceLangToggle, p.chipBg, 12f)
+        btnVoiceLangToggle?.setTextColor(p.chipText)
+
+        applyColorRoundedBg(root?.findViewById(R.id.btnVoiceBackspace), p.specialBg, 8f)
+        root?.findViewById<TextView>(R.id.btnVoiceBackspace)?.setTextColor(p.keyText)
+
+        applyColorRoundedBg(root?.findViewById(R.id.btnVoiceDone), p.accentBg, 8f)
+        root?.findViewById<TextView>(R.id.btnVoiceDone)?.setTextColor(p.accentText)
+
+        applyColorRoundedBg(root?.findViewById(R.id.voicePulseDot), p.voiceActive, 5f)
+        voiceStatusText?.setTextColor(p.keyText)
+        voicePartialPreview?.setTextColor(p.subText)
+    }
+
+    private fun applyColorRoundedBg(view: View?, colorInt: Int, radiusDp: Float) {
+        view ?: return
+        val bg = GradientDrawable().apply {
+            setColor(colorInt)
+            cornerRadius = radiusDp * resources.displayMetrics.density
+        }
+        view.background = bg
     }
 
     private fun applyKeyboardSizing() {

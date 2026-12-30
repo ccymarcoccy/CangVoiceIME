@@ -4,14 +4,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Represents a spoken-word -> punctuation symbol or editor command mapping.
+ * Represents a spoken-word -> punctuation symbol, emoji, or editor command mapping.
  *
- * When [command] is non-null, it triggers an editor action instead of text insertion:
+ * Supported [command] values:
  * - "DELETE_LAST_SENTENCE": removes text back to the previous sentence boundary
  * - "DELETE_LAST_CHAR": removes one character/grapheme
  * - "CLEAR_SESSION": removes everything dictated in the current voice segment
- *
- * When [command] is null, [output] is inserted literally (including "\n" or "\n\n").
+ * - "UNDO_PUNCT": reverts the last spoken-punctuation conversion back to literal words
+ * - "SUBMIT_ENTER": triggers Enter / Send action in the target app (disabled by default to avoid accidents)
  */
 data class PunctuationRule(
     val id: String,
@@ -34,6 +34,8 @@ data class PunctuationRule(
         const val CMD_DELETE_LAST_SENTENCE = "DELETE_LAST_SENTENCE"
         const val CMD_DELETE_LAST_CHAR = "DELETE_LAST_CHAR"
         const val CMD_CLEAR_SESSION = "CLEAR_SESSION"
+        const val CMD_UNDO_PUNCT = "UNDO_PUNCT"
+        const val CMD_SUBMIT_ENTER = "SUBMIT_ENTER"
 
         fun fromJson(obj: JSONObject): PunctuationRule = PunctuationRule(
             id = obj.optString("id", "${obj.optString("spoken")}_${System.nanoTime()}"),
@@ -63,6 +65,16 @@ data class PunctuationRule(
             }
         }
 
+        /**
+         * Preserves all user-customized / disabled existing rules while appending
+         * newly introduced default rules (by ID) on app upgrades.
+         */
+        fun mergeMissingDefaults(existing: List<PunctuationRule>): List<PunctuationRule> {
+            val existingIds = existing.map { it.id }.toHashSet()
+            val missing = defaultRules().filter { it.id !in existingIds }
+            return if (missing.isEmpty()) existing else existing + missing
+        }
+
         fun defaultRules(): List<PunctuationRule> = listOf(
             // Cantonese / Traditional Chinese spoken punctuation
             PunctuationRule("zh_comma", "逗號", "，"),
@@ -83,12 +95,35 @@ data class PunctuationRule(
             PunctuationRule("zh_close_quote", "關引號", "」"),
             PunctuationRule("zh_open_dquote", "開雙引號", "『"),
             PunctuationRule("zh_close_dquote", "關雙引號", "』"),
+            PunctuationRule("zh_open_book", "開書名號", "《"),
+            PunctuationRule("zh_close_book", "關書名號", "》"),
+            PunctuationRule("zh_open_sq", "開方括號", "【"),
+            PunctuationRule("zh_close_sq", "關方括號", "】"),
             PunctuationRule("zh_ellipsis_1", "省略號", "……"),
             PunctuationRule("zh_ellipsis_2", "點點點", "……"),
             PunctuationRule("zh_dash", "破折號", "——"),
             PunctuationRule("zh_tilde", "波浪號", "～"),
             PunctuationRule("zh_slash", "斜線", "/"),
+            PunctuationRule("zh_backslash", "反斜線", "\\"),
+            PunctuationRule("zh_underscore", "底線", "_"),
+            PunctuationRule("zh_hash", "井號", "#"),
+            PunctuationRule("zh_at_1", "小老鼠", "@"),
+            PunctuationRule("zh_at_2", "at號", "@"),
+            PunctuationRule("zh_percent_1", "百分號", "%"),
+            PunctuationRule("zh_percent_2", "巴仙", "%"),
+            PunctuationRule("zh_dollar", "錢號", "$"),
+            PunctuationRule("zh_plus", "加號", "+"),
+            PunctuationRule("zh_minus", "減號", "-"),
+            PunctuationRule("zh_equals", "等號", "="),
             PunctuationRule("zh_space", "空一格", " "),
+            PunctuationRule("zh_space_2", "空兩格", "  "),
+            PunctuationRule("zh_space_alt", "空格", " "),
+
+            // Quick spoken emojis (Cantonese)
+            PunctuationRule("zh_emoji_laugh", "笑喊", "😂"),
+            PunctuationRule("zh_emoji_thumb", "俾讚", "👍"),
+            PunctuationRule("zh_emoji_heart", "心心", "❤️"),
+            PunctuationRule("zh_emoji_pray", "合十", "🙏"),
 
             // Cantonese newline / paragraph / editing commands
             PunctuationRule("zh_new_para_1", "開新段", "\n\n"),
@@ -101,9 +136,13 @@ data class PunctuationRule(
             PunctuationRule("zh_del_sent_2", "刪咗上一句", "", command = CMD_DELETE_LAST_SENTENCE),
             PunctuationRule("zh_del_sent_3", "取消上一句", "", command = CMD_DELETE_LAST_SENTENCE),
             PunctuationRule("zh_del_char", "刪除上一個字", "", command = CMD_DELETE_LAST_CHAR),
+            PunctuationRule("zh_del_char_2", "退格", "", command = CMD_DELETE_LAST_CHAR),
+            PunctuationRule("zh_undo_punct", "還原標點", "", command = CMD_UNDO_PUNCT),
             PunctuationRule("zh_clear", "全部刪除", "", command = CMD_CLEAR_SESSION),
+            // Optional voice send (disabled by default to prevent accidental message sends)
+            PunctuationRule("zh_submit_send", "語音傳送", "", command = CMD_SUBMIT_ENTER, enabled = false),
 
-            // English spoken punctuation (works both in EN mode and mixed HK/EN speech!)
+            // English spoken punctuation & symbols
             PunctuationRule("en_new_para", "new paragraph", "\n\n", isEnglish = true),
             PunctuationRule("en_new_line", "new line", "\n", isEnglish = true),
             PunctuationRule("en_question", "question mark", "? ", isEnglish = true),
@@ -122,6 +161,12 @@ data class PunctuationRule(
             PunctuationRule("en_close_quote", "close quote", "\" ", isEnglish = true),
             PunctuationRule("en_ellipsis", "ellipsis", "... ", isEnglish = true),
             PunctuationRule("en_dash", "dash", " — ", isEnglish = true),
+            PunctuationRule("en_at_sign", "at sign", "@", isEnglish = true),
+            PunctuationRule("en_hashtag", "hashtag", "#", isEnglish = true),
+            PunctuationRule("en_percent", "percent", "%", isEnglish = true),
+            PunctuationRule("en_dollar", "dollar sign", "$", isEnglish = true),
+            PunctuationRule("en_underscore", "underscore", "_", isEnglish = true),
+            PunctuationRule("en_backspace", "backspace", "", command = CMD_DELETE_LAST_CHAR, isEnglish = true),
             PunctuationRule("en_del_sent", "delete last sentence", "", command = CMD_DELETE_LAST_SENTENCE, isEnglish = true)
         )
     }

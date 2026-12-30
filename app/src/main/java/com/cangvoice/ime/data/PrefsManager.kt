@@ -74,12 +74,29 @@ class PrefsManager(context: Context) {
         get() = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_CHECK_UPDATES, value).apply()
 
+    var keyboardThemeId: String
+        get() = prefs.getString(KEY_THEME_ID, "system") ?: "system"
+        set(value) = prefs.edit().putString(KEY_THEME_ID, value).apply()
+
+    var keycapLayoutId: String
+        get() = prefs.getString(KEY_KEYCAP_LAYOUT, "radical_primary") ?: "radical_primary"
+        set(value) = prefs.edit().putString(KEY_KEYCAP_LAYOUT, value).apply()
+
+    var showNumberRow: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_NUMBER_ROW, false)
+        set(value) = prefs.edit().putBoolean(KEY_SHOW_NUMBER_ROW, value).apply()
+
     fun getPunctuationRules(): List<PunctuationRule> {
         val raw = prefs.getString(KEY_PUNCT_RULES, null)
         return if (raw.isNullOrBlank()) {
             PunctuationRule.defaultRules()
         } else {
-            PunctuationRule.listFromJsonString(raw)
+            val loaded = PunctuationRule.listFromJsonString(raw)
+            val merged = PunctuationRule.mergeMissingDefaults(loaded)
+            if (merged.size != loaded.size) {
+                savePunctuationRules(merged)
+            }
+            merged
         }
     }
 
@@ -155,6 +172,9 @@ class PrefsManager(context: Context) {
         const val KEY_AUTO_CAP_EN = "auto_cap_english"
         const val KEY_UPDATE_FEED_URL = "update_feed_url"
         const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
+        const val KEY_THEME_ID = "keyboard_theme_id"
+        const val KEY_KEYCAP_LAYOUT = "cangjie_keycap_layout"
+        const val KEY_SHOW_NUMBER_ROW = "show_number_row"
         const val DEFAULT_UPDATE_FEED_URL =
             "https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/version.json"
         const val KEY_PUNCT_RULES = "punctuation_rules"

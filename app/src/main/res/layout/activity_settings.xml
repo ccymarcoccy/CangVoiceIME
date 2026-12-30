@@ -44,7 +44,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="v1.2.1 · 倉頡 / 英文 / 數字 / 語音 / 剪貼簿"
+                    android:text="v1.3.0 · 倉頡 / 英文 / 數字 / 語音 / 剪貼簿"
                     android:textColor="@color/brand_text_secondary"
                     android:textSize="12.5sp" />
             </LinearLayout>
@@ -327,6 +327,127 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
+        <!-- Theme & Keycap Layout Card -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            app:cardBackgroundColor="@color/brand_card"
+            app:cardCornerRadius="14dp"
+            app:cardElevation="1dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="配色主題與字根排版"
+                    android:textColor="@color/brand_text_primary"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="鍵盤配色主題（即時生效）"
+                    android:textColor="@color/brand_text_primary"
+                    android:textSize="14sp" />
+
+                <RadioGroup
+                    android:id="@+id/rgTheme"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:orientation="vertical">
+
+                    <RadioButton
+                        android:id="@+id/rbThemeSystem"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="跟隨系統（簡約藍）"
+                        android:textColor="@color/brand_text_primary" />
+
+                    <RadioButton
+                        android:id="@+id/rbThemePurple"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="深紫皇家（襯新 Logo）"
+                        android:textColor="@color/brand_text_primary" />
+
+                    <RadioButton
+                        android:id="@+id/rbThemeOled"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="純黑 OLED（極致省電）"
+                        android:textColor="@color/brand_text_primary" />
+
+                    <RadioButton
+                        android:id="@+id/rbThemeMint"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="清新薄荷綠"
+                        android:textColor="@color/brand_text_primary" />
+
+                    <RadioButton
+                        android:id="@+id/rbThemeSakura"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="溫柔櫻花粉"
+                        android:textColor="@color/brand_text_primary" />
+                </RadioGroup>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="倉頡字根鍵帽排版"
+                    android:textColor="@color/brand_text_primary"
+                    android:textSize="14sp" />
+
+                <RadioGroup
+                    android:id="@+id/rgKeycapLayout"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:orientation="vertical">
+
+                    <RadioButton
+                        android:id="@+id/rbLayoutRadicalPrimary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="字根主＋英文字母副（預設）"
+                        android:textColor="@color/brand_text_primary" />
+
+                    <RadioButton
+                        android:id="@+id/rbLayoutEnglishPrimary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="英文字母主＋字根副"
+                        android:textColor="@color/brand_text_primary" />
+
+                    <RadioButton
+                        android:id="@+id/rbLayoutRadicalOnly"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="純倉頡字根（最簡潔）"
+                        android:textColor="@color/brand_text_primary" />
+                </RadioGroup>
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/swNumberRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="倉頡／英文模式顯示頂部 1–0 數字列"
+                    android:textColor="@color/brand_text_primary" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
         <!-- Typing Preferences card -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
@@ -488,7 +609,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="目前版本：v1.2.1"
+                    android:text="目前版本：v1.3.0"
                     android:textColor="@color/brand_text_secondary"
                     android:textSize="12.5sp" />
 
