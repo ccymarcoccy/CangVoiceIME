@@ -218,9 +218,11 @@ class CangVoiceInputMethodService : InputMethodService(),
                     currentInputConnection?.setComposingText(formatted, 1)
                     hasStreamingVoiceText = true
                 }
+                // Match Gboard: dictated words appear ONLY inside the app's text field,
+                // never echoed inside the keyboard's top toolbar.
                 tvVoiceInlineStatus?.apply {
                     setTextColor(activePalette().keyText)
-                    this.text = if (formatted.isNotEmpty()) formatted else "聽寫中…"
+                    this.text = voiceListeningLabel(currentVoiceLang)
                 }
             }
 
@@ -674,6 +676,7 @@ class CangVoiceInputMethodService : InputMethodService(),
         keyboardCanvas?.dismissPopup()
         quickPunctPopup.dismiss()
         if (voiceManager.isListening()) voiceManager.stop()
+        voiceToolbarStrip?.visibility = View.GONE
         currentInputConnection?.finishComposingText()
         hasStreamingVoiceText = false
         clearAutoCorrectUndo()
@@ -1297,7 +1300,7 @@ class CangVoiceInputMethodService : InputMethodService(),
             candidateScroll?.visibility = View.GONE
             btnExpandCandidates?.visibility = View.GONE
             if (candidateGridOverlay?.visibility == View.VISIBLE) showKeyboardArea()
-            quickActionsBar?.visibility = View.VISIBLE
+            if (!isVoiceBarActive()) quickActionsBar?.visibility = View.VISIBLE
             return
         }
         quickActionsBar?.visibility = View.GONE
@@ -1347,7 +1350,7 @@ class CangVoiceInputMethodService : InputMethodService(),
             candidateScroll?.visibility = View.GONE
             btnExpandCandidates?.visibility = View.GONE
             if (candidateGridOverlay?.visibility == View.VISIBLE) showKeyboardArea()
-            quickActionsBar?.visibility = View.VISIBLE
+            if (!isVoiceBarActive()) quickActionsBar?.visibility = View.VISIBLE
             return
         }
 
@@ -1490,7 +1493,7 @@ class CangVoiceInputMethodService : InputMethodService(),
         candidateScroll?.visibility = View.GONE
         btnExpandCandidates?.visibility = View.GONE
         if (candidateGridOverlay?.visibility == View.VISIBLE) showKeyboardArea()
-        quickActionsBar?.visibility = View.VISIBLE
+        if (!isVoiceBarActive()) quickActionsBar?.visibility = View.VISIBLE
     }
 
     private fun moveCursor(step: Int) {
@@ -1528,6 +1531,15 @@ class CangVoiceInputMethodService : InputMethodService(),
 
     // ---- Voice dictation & spoken punctuation ----
 
+    private fun isVoiceBarActive(): Boolean =
+        voiceManager.isListening() || voiceToolbarStrip?.visibility == View.VISIBLE
+
+    private fun voiceListeningLabel(languageTag: String): String = when (languageTag) {
+        VoiceDictationManager.LANG_ENGLISH -> "Speak now…"
+        VoiceDictationManager.LANG_MANDARIN -> "請說話…"
+        else -> "請說話…"
+    }
+
     private fun resolveInitialVoiceLanguage(): String {
         val pref = prefs.voiceDefaultLang
         return if (pref == "auto") {
@@ -1560,11 +1572,7 @@ class CangVoiceInputMethodService : InputMethodService(),
             btnVoiceInlineRevert?.visibility = if (lastVoiceRaw != null) View.VISIBLE else View.GONE
             tvVoiceInlineStatus?.apply {
                 setTextColor(activePalette().keyText)
-                text = when (currentVoiceLang) {
-                    VoiceDictationManager.LANG_ENGLISH -> "Speak now…"
-                    VoiceDictationManager.LANG_MANDARIN -> "請說話…"
-                    else -> "講嘢中…"
-                }
+                text = voiceListeningLabel(currentVoiceLang)
             }
             voiceManager.start(currentVoiceLang, prefs.voiceAutoStopOnPause)
         }
@@ -1611,11 +1619,7 @@ class CangVoiceInputMethodService : InputMethodService(),
             voiceToolbarStrip?.visibility = View.VISIBLE
             tvVoiceInlineStatus?.apply {
                 setTextColor(p.keyText)
-                text = when (languageTag) {
-                    VoiceDictationManager.LANG_ENGLISH -> "Speak now…"
-                    VoiceDictationManager.LANG_MANDARIN -> "請說話…"
-                    else -> "講嘢中…"
-                }
+                text = voiceListeningLabel(languageTag)
             }
         } else {
             finishStreamingVoiceIfNeeded()
@@ -1672,9 +1676,10 @@ class CangVoiceInputMethodService : InputMethodService(),
             if (!isTranslateOpen) {
                 lastDictatedSegmentLen += formatted.length
             }
+            // Keep toolbar strictly clean like Gboard (never echo dictated words in toolbar)
             tvVoiceInlineStatus?.apply {
                 setTextColor(activePalette().keyText)
-                text = formatted.trim()
+                text = voiceListeningLabel(currentVoiceLang)
             }
         }
 
