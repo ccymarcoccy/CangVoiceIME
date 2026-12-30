@@ -99,6 +99,21 @@ class PrefsManager(context: Context) {
         get() = prefs.getBoolean(KEY_VOICE_LIVE_STREAM, true)
         set(value) = prefs.edit().putBoolean(KEY_VOICE_LIVE_STREAM, value).apply()
 
+    /** Smart Cantonese/English auto-punctuation on final speech results (never doubles spoken punctuation) */
+    var voiceAutoPunctuation: Boolean
+        get() = prefs.getBoolean(KEY_VOICE_AUTO_PUNCT, true)
+        set(value) = prefs.edit().putBoolean(KEY_VOICE_AUTO_PUNCT, value).apply()
+
+    /** Default false (suggest-only) so HK Cantonese romanization like mgoi/ngo is never overwritten unless opted in */
+    var englishAutoCorrect: Boolean
+        get() = prefs.getBoolean(KEY_EN_AUTO_CORRECT, false)
+        set(value) = prefs.edit().putBoolean(KEY_EN_AUTO_CORRECT, value).apply()
+
+    /** Double-tapping space in English mode inserts ". " */
+    var doubleSpacePeriod: Boolean
+        get() = prefs.getBoolean(KEY_DOUBLE_SPACE_PERIOD, true)
+        set(value) = prefs.edit().putBoolean(KEY_DOUBLE_SPACE_PERIOD, value).apply()
+
     /** Prefer triggering IME_ACTION_SEND in multiline chat boxes even with IME_FLAG_NO_ENTER_ACTION */
     var enterSendsInMultiline: Boolean
         get() = prefs.getBoolean(KEY_ENTER_SENDS_MULTILINE, true)
@@ -233,6 +248,9 @@ class PrefsManager(context: Context) {
         const val KEY_VOICE_DEFAULT_LANG = "voice_default_lang"
         const val KEY_VOICE_AUTO_STOP = "voice_auto_stop_on_pause"
         const val KEY_VOICE_LIVE_STREAM = "voice_live_stream"
+        const val KEY_VOICE_AUTO_PUNCT = "voice_auto_punctuation"
+        const val KEY_EN_AUTO_CORRECT = "english_auto_correct"
+        const val KEY_DOUBLE_SPACE_PERIOD = "double_space_period"
         const val KEY_ENTER_SENDS_MULTILINE = "enter_sends_in_multiline"
         const val KEY_TRANSLATE_SRC = "translate_source_lang"
         const val KEY_TRANSLATE_TGT = "translate_target_lang"

@@ -45,13 +45,15 @@ import com.cangvoice.ime.model.PunctuationRule
 import com.cangvoice.ime.model.ToolbarConfigLogic
 import com.cangvoice.ime.translate.TranslationClient
 import com.cangvoice.ime.ui.SettingsActivity
+import com.cangvoice.ime.voice.CantoneseAutoPunctuator
 import com.cangvoice.ime.voice.SpokenPunctuationConverter
 import com.cangvoice.ime.voice.VoiceDictationManager
 import com.cangvoice.ime.voice.VoiceTextFormatter
 
 /**
- * 倉語輸入 v1.8.1 — Bulletproof Cursor/Composing Sync for Mid-Sentence English & Chinese,
- * On-Device Personal N-gram Learning, 2-Mode Spacebar Swipe & Bilingual Voice
+ * 倉語輸入 v2.0.0 — Multi-touch Rollover, Backspace Slide Word-Delete, 25k English Fuzzy Correction
+ * + Double-Space Period, Quick Punctuation Popup, 5-Col Candidate Grid, Cantonese Auto-Punctuation,
+ * Text Editing Panel & JSON Backup/Restore
  */
 class CangVoiceInputMethodService : InputMethodService(),
     SharedPreferences.OnSharedPreferenceChangeListener {
@@ -62,6 +64,7 @@ class CangVoiceInputMethodService : InputMethodService(),
     private lateinit var punctConverter: SpokenPunctuationConverter
     private lateinit var voiceManager: VoiceDictationManager
     private lateinit var clipboardWatcher: SystemClipboardWatcher
+    private lateinit var quickPunctPopup: QuickPunctuationPopup
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val hideQuickPasteRunnable = Runnable {
@@ -78,11 +81,14 @@ class CangVoiceInputMethodService : InputMethodService(),
     private var emojiPanel: EmojiPanelView? = null
     private var clipboardPanel: ClipboardPanelView? = null
     private var resizePanel: ResizePanelView? = null
+    private var textEditPanel: TextEditPanelView? = null
+    private var candidateGridOverlay: CandidateGridOverlay? = null
     private var voiceOverlay: LinearLayout? = null
 
     private var composingBadge: TextView? = null
     private var candidateScroll: HorizontalScrollView? = null
     private var candidateContainer: LinearLayout? = null
+    private var btnExpandCandidates: TextView? = null
     private var quickActionsBar: LinearLayout? = null
     private var toolbarIconsContainer: LinearLayout? = null
     private var btnMicInToolbar: ImageButton? = null
@@ -138,6 +144,7 @@ class CangVoiceInputMethodService : InputMethodService(),
     private val personalLearner = PersonalPhraseLearner()
     private var prev2Token: String? = null
     private var prev1Token: String? = null
+    private var isSavingLearner: Boolean = false
     private val saveLearnerRunnable = Runnable { persistPersonalLearnerIfDirty() }
 
     private var isTranslateOpen: Boolean = false
@@ -149,9 +156,18 @@ class CangVoiceInputMethodService : InputMethodService(),
     private val cangjieBuffer = StringBuilder()
     private val englishBuffer = StringBuilder()
     private var currentStreamCandidates: List<CangjieCandidate> = emptyList()
+    private var currentStringCandidates: List<String> = emptyList()
+    private var currentStringCandidatesIsCangjie: Boolean = true
+    private var currentGridIsCangjieStream: Boolean = false
     private var lastCommittedChinese: String = ""
     private var lastComposingEditMs: Long = 0L
     private var lastLocalEditMs: Long = 0L
+
+    // English fuzzy auto-correct + 1-tap Backspace undo + double-space period state
+    private var pendingAutoCorrection: String? = null
+    private var lastAutoCorrectOriginal: String? = null
+    private var lastAutoCorrectReplaced: String? = null
+    private var lastSpaceTapMs: Long = 0L
 
     private var quickPasteText: String? = null
     private var lastVoiceRaw: String? = null
@@ -164,6 +180,7 @@ class CangVoiceInputMethodService : InputMethodService(),
         cangjieDict = CangjieDictionary(this, prefs)
         englishDict = EnglishDictionary(this)
         punctConverter = SpokenPunctuationConverter(prefs.getPunctuationRules())
+        quickPunctPopup = QuickPunctuationPopup(this)
         personalLearner.loadFromJson(prefs.loadPersonalNgramsJson())
         prefs.registerListener(this)
 
@@ -245,14 +262,22 @@ class CangVoiceInputMethodService : InputMethodService(),
         emojiPanel = view.findViewById(R.id.emojiPanel)
         clipboardPanel = view.findViewById(R.id.clipboardPanel)
         resizePanel = view.findViewById(R.id.resizePanel)
+        textEditPanel = view.findViewById(R.id.textEditPanel)
+        candidateGridOverlay = view.findViewById(R.id.candidateGridOverlay)
         voiceOverlay = view.findViewById(R.id.voiceOverlay)
 
         composingBadge = view.findViewById(R.id.composingBadge)
         candidateScroll = view.findViewById(R.id.candidateScroll)
         candidateContainer = view.findViewById(R.id.candidateContainer)
+        btnExpandCandidates = view.findViewById(R.id.btnExpandCandidates)
         quickActionsBar = view.findViewById(R.id.quickActionsBar)
         toolbarIconsContainer = view.findViewById(R.id.toolbarIconsContainer)
         btnQuickPaste = view.findViewById(R.id.btnQuickPaste)
+
+        btnExpandCandidates?.setOnClickListener {
+            vibrate(false)
+            toggleCandidateGrid()
+        }
 
         voiceToolbarStrip = view.findViewById(R.id.voiceToolbarStrip)
         voiceWaveBars = listOf(
@@ -357,6 +382,7 @@ class CangVoiceInputMethodService : InputMethodService(),
         keyboardCanvas?.listener = object : KeyboardCanvasView.Listener {
             override fun onKeyText(text: String) = handleKeyText(text)
             override fun onBackspace() = handleBackspace()
+            override fun onBackspaceSlideWordDelete() = handleBackspaceSlideWordDelete()
             override fun onShiftToggle(doubleTap: Boolean) {
                 if (currentMode == InputMode.CANGJIE) {
                     // Quick toggle to English just like Gboard Cangjie Shift key
@@ -430,6 +456,58 @@ class CangVoiceInputMethodService : InputMethodService(),
             override fun onCloseResizePanel() = showKeyboardArea()
         }
 
+        textEditPanel?.listener = object : TextEditPanelView.Listener {
+            override fun onMoveCursorKey(keyCode: Int, extendSelection: Boolean) {
+                commitAllComposing()
+                val ic = currentInputConnection ?: return
+                resetSentenceContext()
+                clearAutoCorrectUndo()
+                markLocalEdit()
+                val now = SystemClock.uptimeMillis()
+                val meta = if (extendSelection) KeyEvent.META_SHIFT_ON else 0
+                ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, meta))
+                ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, meta))
+            }
+            override fun onSelectAll() {
+                commitAllComposing()
+                markLocalEdit()
+                currentInputConnection?.performContextMenuAction(android.R.id.selectAll)
+            }
+            override fun onCopy() {
+                commitAllComposing()
+                currentInputConnection?.performContextMenuAction(android.R.id.copy)
+                Toast.makeText(this@CangVoiceInputMethodService, "已複製", Toast.LENGTH_SHORT).show()
+            }
+            override fun onCut() {
+                commitAllComposing()
+                markLocalEdit()
+                currentInputConnection?.performContextMenuAction(android.R.id.cut)
+            }
+            override fun onPaste() {
+                commitAllComposing()
+                markLocalEdit()
+                currentInputConnection?.performContextMenuAction(android.R.id.paste)
+            }
+            override fun onBackspace() = handleBackspace()
+            override fun onCloseTextEdit() = showKeyboardArea()
+            override fun onHaptic(strong: Boolean) = vibrate(strong)
+        }
+
+        candidateGridOverlay?.listener = object : CandidateGridOverlay.Listener {
+            override fun onPickCandidateIndex(index: Int) {
+                vibrate(false)
+                showKeyboardArea()
+                if (currentGridIsCangjieStream) {
+                    currentStreamCandidates.getOrNull(index)?.let { selectCangjieCandidate(it) }
+                } else {
+                    currentStringCandidates.getOrNull(index)?.let {
+                        commitStringCandidate(it, currentStringCandidatesIsCangjie)
+                    }
+                }
+            }
+            override fun onCloseGrid() = showKeyboardArea()
+        }
+
         // Bottom row actions matching exact reference screenshots
         btnMode123?.setOnClickListener {
             vibrate(false)
@@ -480,11 +558,17 @@ class CangVoiceInputMethodService : InputMethodService(),
             val period = if (isEnglishSymbolContext()) "." else "。"
             commitToTargetOrTranslate(period)
         }
-        btnPeriodKey?.setOnLongClickListener {
+        btnPeriodKey?.setOnLongClickListener { anchor ->
             vibrate(true)
-            commitAllComposing()
-            val q = if (isEnglishSymbolContext()) "?" else "？"
-            commitToTargetOrTranslate(q)
+            quickPunctPopup.show(
+                anchor = anchor,
+                palette = activePalette(),
+                isEnglish = isEnglishSymbolContext()
+            ) { sym ->
+                vibrate(false)
+                commitAllComposing()
+                commitToTargetOrTranslate(sym)
+            }
             true
         }
 
@@ -588,9 +672,12 @@ class CangVoiceInputMethodService : InputMethodService(),
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         keyboardCanvas?.dismissPopup()
+        quickPunctPopup.dismiss()
         if (voiceManager.isListening()) voiceManager.stop()
         currentInputConnection?.finishComposingText()
         hasStreamingVoiceText = false
+        clearAutoCorrectUndo()
+        lastSpaceTapMs = 0L
         clearComposingBuffers()
         persistPersonalLearnerIfDirty()
     }
@@ -631,6 +718,8 @@ class CangVoiceInputMethodService : InputMethodService(),
                 markLocalEdit()
                 currentInputConnection?.finishComposingText()
                 hasStreamingVoiceText = false
+                clearAutoCorrectUndo()
+                lastSpaceTapMs = 0L
                 clearComposingBuffers()
                 resetSentenceContext()
                 updateAutoCapitalization()
@@ -638,8 +727,12 @@ class CangVoiceInputMethodService : InputMethodService(),
             }
             SelectionSyncLogic.Action.RESET_CONTEXT_ONLY -> {
                 resetSentenceContext()
+                clearAutoCorrectUndo()
+                lastSpaceTapMs = 0L
                 if (candidateScroll?.visibility == View.VISIBLE && cangjieBuffer.isEmpty() && englishBuffer.isEmpty()) {
                     candidateScroll?.visibility = View.GONE
+                    btnExpandCandidates?.visibility = View.GONE
+                    if (candidateGridOverlay?.visibility == View.VISIBLE) showKeyboardArea()
                     if (!voiceManager.isListening()) quickActionsBar?.visibility = View.VISIBLE
                 }
                 updateAutoCapitalization()
@@ -662,8 +755,15 @@ class CangVoiceInputMethodService : InputMethodService(),
         lastCommittedChinese = ""
     }
 
+    private fun clearAutoCorrectUndo() {
+        pendingAutoCorrection = null
+        lastAutoCorrectOriginal = null
+        lastAutoCorrectReplaced = null
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        quickPunctPopup.dismiss()
         mainHandler.removeCallbacks(hideQuickPasteRunnable)
         mainHandler.removeCallbacks(translateRunnable)
         mainHandler.removeCallbacks(saveLearnerRunnable)
@@ -698,10 +798,13 @@ class CangVoiceInputMethodService : InputMethodService(),
             PrefsManager.KEY_CLIPBOARD_AUTO_EXPIRE -> mainHandler.post { clipboardPanel?.refresh() }
             PrefsManager.KEY_ENTER_SENDS_MULTILINE -> mainHandler.post { updateEnterLabel(currentInputEditorInfo) }
             PrefsManager.KEY_PERSONAL_NGRAMS -> {
+                if (isSavingLearner) return
                 val raw = prefs.loadPersonalNgramsJson()
                 if (raw.isNullOrBlank()) {
-                    // Cleared from Settings UI
                     personalLearner.clear()
+                    personalLearner.markClean()
+                } else {
+                    personalLearner.loadFromJson(raw)
                     personalLearner.markClean()
                 }
             }
@@ -712,6 +815,8 @@ class CangVoiceInputMethodService : InputMethodService(),
 
     private fun handleKeyText(text: String) {
         clearRevertState()
+        clearAutoCorrectUndo()
+        lastSpaceTapMs = 0L
         val ic = currentInputConnection ?: return
 
         when (currentMode) {
@@ -740,8 +845,9 @@ class CangVoiceInputMethodService : InputMethodService(),
                         englishBuffer.append(text)
                         markLocalEdit(composing = true)
                         ic.setComposingText(englishBuffer.toString(), 1)
-                        val suggestions = englishDict.suggest(englishBuffer.toString(), 6)
-                        showStringCandidates(suggestions, isCangjie = false)
+                        val res = englishDict.suggestDetailed(englishBuffer.toString(), 6)
+                        pendingAutoCorrection = res.autoCorrection
+                        showStringCandidates(res.suggestions, isCangjie = false)
                     }
                     if (shiftState == 1) {
                         shiftState = 0
@@ -767,6 +873,8 @@ class CangVoiceInputMethodService : InputMethodService(),
 
         when (currentMode) {
             InputMode.CANGJIE -> {
+                clearAutoCorrectUndo()
+                lastSpaceTapMs = 0L
                 if (cangjieBuffer.isNotEmpty()) {
                     val top = currentStreamCandidates.firstOrNull()
                     if (top != null) {
@@ -784,11 +892,26 @@ class CangVoiceInputMethodService : InputMethodService(),
             InputMode.ENGLISH -> {
                 if (englishBuffer.isNotEmpty()) {
                     val word = englishBuffer.toString()
+                    val correction = if (prefs.englishAutoCorrect && !isTranslateOpen && !isPasswordOrRestrictedField) {
+                        pendingAutoCorrection
+                    } else null
                     englishBuffer.clear()
+                    pendingAutoCorrection = null
                     if (isTranslateOpen) {
+                        clearAutoCorrectUndo()
                         clearEditorComposing(ic)
                         commitToTargetOrTranslate("$word ")
+                    } else if (correction != null && correction != word) {
+                        markLocalEdit()
+                        ic.beginBatchEdit()
+                        ic.commitText("$correction ", 1)
+                        ic.finishComposingText()
+                        ic.endBatchEdit()
+                        lastAutoCorrectOriginal = word
+                        lastAutoCorrectReplaced = "$correction "
+                        recordLearnedToken(correction)
                     } else {
+                        clearAutoCorrectUndo()
                         markLocalEdit()
                         ic.beginBatchEdit()
                         ic.finishComposingText()
@@ -796,22 +919,70 @@ class CangVoiceInputMethodService : InputMethodService(),
                         ic.endBatchEdit()
                         recordLearnedToken(word)
                     }
+                    lastSpaceTapMs = SystemClock.uptimeMillis()
                     val nextPreds = if (prefs.personalLearningEnabled && !isPasswordOrRestrictedField && !isTranslateOpen) {
                         personalLearner.predict(prev2Token, prev1Token, maxResults = 6)
                     } else emptyList()
                     showStringCandidates(nextPreds, isCangjie = false)
                 } else {
+                    clearAutoCorrectUndo()
+                    val now = SystemClock.uptimeMillis()
+                    if (prefs.doubleSpacePeriod && !isTranslateOpen && !isPasswordOrRestrictedField &&
+                        (now - lastSpaceTapMs) in 1L..450L
+                    ) {
+                        val before = ic.getTextBeforeCursor(3, 0)?.toString().orEmpty()
+                        if (before.length >= 2 && before.endsWith(" ")) {
+                            val prevChar = before[before.length - 2]
+                            if (prevChar.isLetterOrDigit() && prevChar.code < 128) {
+                                markLocalEdit()
+                                ic.beginBatchEdit()
+                                ic.deleteSurroundingText(1, 0)
+                                ic.commitText(". ", 1)
+                                ic.endBatchEdit()
+                                lastSpaceTapMs = 0L
+                                updateAutoCapitalization()
+                                refreshKeyboardState()
+                                return
+                            }
+                        }
+                    }
+                    lastSpaceTapMs = now
                     commitToTargetOrTranslate(" ")
                 }
                 if (!isTranslateOpen) updateAutoCapitalization()
             }
 
-            InputMode.NUMBER -> commitToTargetOrTranslate(" ")
+            InputMode.NUMBER -> {
+                clearAutoCorrectUndo()
+                lastSpaceTapMs = 0L
+                commitToTargetOrTranslate(" ")
+            }
         }
     }
 
     private fun handleBackspace() {
         val ic = currentInputConnection ?: return
+        lastSpaceTapMs = 0L
+
+        // Instant 1-tap Backspace undo right after an English auto-correction
+        if (englishBuffer.isEmpty() && cangjieBuffer.isEmpty() && !isTranslateOpen &&
+            lastAutoCorrectOriginal != null && lastAutoCorrectReplaced != null
+        ) {
+            val orig = lastAutoCorrectOriginal!!
+            val repl = lastAutoCorrectReplaced!!
+            val before = ic.getTextBeforeCursor(repl.length, 0)?.toString().orEmpty()
+            clearAutoCorrectUndo()
+            if (before == repl) {
+                markLocalEdit()
+                ic.beginBatchEdit()
+                ic.deleteSurroundingText(repl.length, 0)
+                ic.commitText("$orig ", 1)
+                ic.endBatchEdit()
+                vibrate(false)
+                return
+            }
+        }
+
         when {
             currentMode == InputMode.CANGJIE && cangjieBuffer.isNotEmpty() -> {
                 cangjieBuffer.deleteCharAt(cangjieBuffer.length - 1)
@@ -825,6 +996,7 @@ class CangVoiceInputMethodService : InputMethodService(),
             currentMode == InputMode.ENGLISH && englishBuffer.isNotEmpty() -> {
                 englishBuffer.deleteCharAt(englishBuffer.length - 1)
                 if (englishBuffer.isEmpty()) {
+                    pendingAutoCorrection = null
                     clearEditorComposing(ic)
                     showStringCandidates(emptyList(), isCangjie = false)
                     updateAutoCapitalization()
@@ -832,7 +1004,9 @@ class CangVoiceInputMethodService : InputMethodService(),
                 } else {
                     markLocalEdit(composing = true)
                     ic.setComposingText(englishBuffer.toString(), 1)
-                    showStringCandidates(englishDict.suggest(englishBuffer.toString(), 6), isCangjie = false)
+                    val res = englishDict.suggestDetailed(englishBuffer.toString(), 6)
+                    pendingAutoCorrection = res.autoCorrection
+                    showStringCandidates(res.suggestions, isCangjie = false)
                 }
             }
             isTranslateOpen && translateInputBuffer.isNotEmpty() -> {
@@ -874,8 +1048,91 @@ class CangVoiceInputMethodService : InputMethodService(),
         }
     }
 
+    private fun handleBackspaceSlideWordDelete() {
+        val ic = currentInputConnection ?: return
+        clearAutoCorrectUndo()
+        lastSpaceTapMs = 0L
+
+        if (cangjieBuffer.isNotEmpty() || englishBuffer.isNotEmpty()) {
+            clearEditorComposing(ic)
+            clearComposingBuffers()
+            if (currentMode == InputMode.ENGLISH) {
+                updateAutoCapitalization()
+                refreshKeyboardState()
+            }
+            return
+        }
+
+        if (isTranslateOpen && translateInputBuffer.isNotEmpty()) {
+            val s = translateInputBuffer.toString().trimEnd()
+            val lastSpace = s.lastIndexOf(' ')
+            val newText = if (lastSpace >= 0) s.substring(0, lastSpace + 1) else ""
+            translateInputBuffer.clear()
+            translateInputBuffer.append(newText)
+            tvTranslateInput?.text = newText
+            if (newText.isEmpty()) {
+                lastTranslatedOutput = ""
+                tvTranslateOutput?.text = ""
+                mainHandler.removeCallbacks(translateRunnable)
+            } else {
+                scheduleLiveTranslation(immediate = false)
+            }
+            return
+        }
+
+        markLocalEdit()
+        val selected = ic.getSelectedText(0)
+        if (!selected.isNullOrEmpty()) {
+            ic.commitText("", 1)
+            resetSentenceContext()
+            return
+        }
+
+        val before = ic.getTextBeforeCursor(40, 0)?.toString().orEmpty()
+        if (before.isEmpty()) return
+
+        var i = before.length
+        while (i > 0 && before[i - 1] == ' ') i--
+
+        if (i > 0) {
+            val c = before[i - 1]
+            when {
+                (c.isLetterOrDigit() && c.code < 128) || c == '\'' -> {
+                    while (i > 0 && ((before[i - 1].isLetterOrDigit() && before[i - 1].code < 128) || before[i - 1] == '\'')) {
+                        i--
+                    }
+                }
+                c.code in 0x4E00..0x9FFF || c.code in 0x3400..0x4DBF -> {
+                    var cjkRemoved = 0
+                    while (i > 0 && cjkRemoved < 2 &&
+                        (before[i - 1].code in 0x4E00..0x9FFF || before[i - 1].code in 0x3400..0x4DBF)
+                    ) {
+                        i--
+                        cjkRemoved++
+                    }
+                }
+                Character.isLowSurrogate(c) && i >= 2 -> {
+                    i -= 2
+                }
+                else -> {
+                    i--
+                }
+            }
+        }
+
+        val deleteCount = (before.length - i).coerceAtLeast(1)
+        ic.deleteSurroundingText(deleteCount, 0)
+        resetSentenceContext()
+        if (currentMode == InputMode.ENGLISH) {
+            updateAutoCapitalization()
+            refreshKeyboardState()
+        }
+    }
+
     private fun handleEnterKey() {
         val ic = currentInputConnection ?: return
+        clearAutoCorrectUndo()
+        lastSpaceTapMs = 0L
         if (cangjieBuffer.isNotEmpty()) {
             val top = currentStreamCandidates.firstOrNull()
             if (top != null) {
@@ -1024,20 +1281,32 @@ class CangVoiceInputMethodService : InputMethodService(),
         if (!personalLearner.isDirty) return
         val json = personalLearner.serialize()
         personalLearner.markClean()
-        prefs.savePersonalNgramsJson(json)
+        isSavingLearner = true
+        try {
+            prefs.savePersonalNgramsJson(json)
+        } finally {
+            isSavingLearner = false
+        }
     }
 
     private fun showCangjieStreamCandidates(items: List<CangjieCandidate>) {
         val container = candidateContainer ?: return
         container.removeAllViews()
+        currentGridIsCangjieStream = true
         if (items.isEmpty()) {
             candidateScroll?.visibility = View.GONE
+            btnExpandCandidates?.visibility = View.GONE
+            if (candidateGridOverlay?.visibility == View.VISIBLE) showKeyboardArea()
             quickActionsBar?.visibility = View.VISIBLE
             return
         }
         quickActionsBar?.visibility = View.GONE
         candidateScroll?.visibility = View.VISIBLE
         candidateScroll?.scrollTo(0, 0)
+        btnExpandCandidates?.visibility = if (items.size > 4) View.VISIBLE else View.GONE
+        if (candidateGridOverlay?.visibility == View.VISIBLE) {
+            candidateGridOverlay?.submitCandidates(items.map { it.text })
+        }
 
         val d = resources.displayMetrics.density
         val p = activePalette()
@@ -1058,6 +1327,7 @@ class CangVoiceInputMethodService : InputMethodService(),
                 )
                 setOnClickListener {
                     vibrate(false)
+                    if (candidateGridOverlay?.visibility == View.VISIBLE) showKeyboardArea()
                     selectCangjieCandidate(cand)
                 }
             }
@@ -1068,10 +1338,15 @@ class CangVoiceInputMethodService : InputMethodService(),
     private fun showStringCandidates(items: List<String>, isCangjie: Boolean, keepBadge: Boolean = false) {
         val container = candidateContainer ?: return
         container.removeAllViews()
+        currentGridIsCangjieStream = false
+        currentStringCandidates = items
+        currentStringCandidatesIsCangjie = isCangjie
         if (!keepBadge) composingBadge?.visibility = View.GONE
 
         if (items.isEmpty() && !keepBadge) {
             candidateScroll?.visibility = View.GONE
+            btnExpandCandidates?.visibility = View.GONE
+            if (candidateGridOverlay?.visibility == View.VISIBLE) showKeyboardArea()
             quickActionsBar?.visibility = View.VISIBLE
             return
         }
@@ -1079,6 +1354,10 @@ class CangVoiceInputMethodService : InputMethodService(),
         quickActionsBar?.visibility = View.GONE
         candidateScroll?.visibility = View.VISIBLE
         candidateScroll?.scrollTo(0, 0)
+        btnExpandCandidates?.visibility = if (items.size > 4) View.VISIBLE else View.GONE
+        if (candidateGridOverlay?.visibility == View.VISIBLE) {
+            candidateGridOverlay?.submitCandidates(items)
+        }
 
         val d = resources.displayMetrics.density
         val p = activePalette()
@@ -1099,38 +1378,64 @@ class CangVoiceInputMethodService : InputMethodService(),
                 )
                 setOnClickListener {
                     vibrate(false)
-                    if (isCangjie) {
-                        commitToTargetOrTranslate(word)
-                        cangjieDict.recordSelection(word)
-                        recordLearnedToken(word)
-                        lastCommittedChinese = (lastCommittedChinese + word).takeLast(4)
-                        showAssociationsIfAvailable()
-                    } else {
-                        val ic = currentInputConnection
-                        if (isTranslateOpen) {
-                            clearEditorComposing(ic)
-                            commitToTargetOrTranslate("$word ")
-                        } else {
-                            markLocalEdit()
-                            ic?.beginBatchEdit()
-                            ic?.commitText("$word ", 1)
-                            ic?.finishComposingText()
-                            ic?.endBatchEdit()
-                        }
-                        recordLearnedToken(word)
-                        englishBuffer.clear()
-                        val nextPreds = if (prefs.personalLearningEnabled && !isPasswordOrRestrictedField && !isTranslateOpen) {
-                            personalLearner.predict(prev2Token, prev1Token, maxResults = 6)
-                        } else emptyList()
-                        showStringCandidates(nextPreds, isCangjie = false)
-                        if (!isTranslateOpen) {
-                            updateAutoCapitalization()
-                            refreshKeyboardState()
-                        }
-                    }
+                    if (candidateGridOverlay?.visibility == View.VISIBLE) showKeyboardArea()
+                    commitStringCandidate(word, isCangjie)
                 }
             }
             container.addView(tv)
+        }
+    }
+
+    private fun commitStringCandidate(word: String, isCangjie: Boolean) {
+        clearAutoCorrectUndo()
+        if (isCangjie) {
+            commitToTargetOrTranslate(word)
+            cangjieDict.recordSelection(word)
+            recordLearnedToken(word)
+            lastCommittedChinese = (lastCommittedChinese + word).takeLast(4)
+            showAssociationsIfAvailable()
+        } else {
+            val ic = currentInputConnection
+            if (isTranslateOpen) {
+                clearEditorComposing(ic)
+                commitToTargetOrTranslate("$word ")
+            } else {
+                markLocalEdit()
+                ic?.beginBatchEdit()
+                ic?.commitText("$word ", 1)
+                ic?.finishComposingText()
+                ic?.endBatchEdit()
+            }
+            recordLearnedToken(word)
+            englishBuffer.clear()
+            pendingAutoCorrection = null
+            lastSpaceTapMs = SystemClock.uptimeMillis()
+            val nextPreds = if (prefs.personalLearningEnabled && !isPasswordOrRestrictedField && !isTranslateOpen) {
+                personalLearner.predict(prev2Token, prev1Token, maxResults = 6)
+            } else emptyList()
+            showStringCandidates(nextPreds, isCangjie = false)
+            if (!isTranslateOpen) {
+                updateAutoCapitalization()
+                refreshKeyboardState()
+            }
+        }
+    }
+
+    private fun toggleCandidateGrid() {
+        if (candidateGridOverlay?.visibility == View.VISIBLE) {
+            showKeyboardArea()
+        } else {
+            val labels = if (currentGridIsCangjieStream) {
+                currentStreamCandidates.map { it.text }
+            } else {
+                currentStringCandidates
+            }
+            if (labels.isEmpty()) return
+            hideAllPanels()
+            candidateGridOverlay?.applyPalette(activePalette())
+            candidateGridOverlay?.submitCandidates(labels)
+            candidateGridOverlay?.visibility = View.VISIBLE
+            btnExpandCandidates?.text = "⌃"
         }
     }
 
@@ -1156,6 +1461,7 @@ class CangVoiceInputMethodService : InputMethodService(),
 
     private fun commitAllComposing() {
         val ic = currentInputConnection
+        pendingAutoCorrection = null
         if (englishBuffer.isNotEmpty()) {
             val word = englishBuffer.toString()
             markLocalEdit()
@@ -1177,9 +1483,13 @@ class CangVoiceInputMethodService : InputMethodService(),
     private fun clearComposingBuffers() {
         cangjieBuffer.clear()
         englishBuffer.clear()
+        pendingAutoCorrection = null
         currentStreamCandidates = emptyList()
+        currentStringCandidates = emptyList()
         composingBadge?.visibility = View.GONE
         candidateScroll?.visibility = View.GONE
+        btnExpandCandidates?.visibility = View.GONE
+        if (candidateGridOverlay?.visibility == View.VISIBLE) showKeyboardArea()
         quickActionsBar?.visibility = View.VISIBLE
     }
 
@@ -1190,6 +1500,8 @@ class CangVoiceInputMethodService : InputMethodService(),
             commitAllComposing()
         }
         resetSentenceContext()
+        clearAutoCorrectUndo()
+        lastSpaceTapMs = 0L
         markLocalEdit()
         val keyCode = if (step > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
         repeat(kotlin.math.abs(step)) {
@@ -1241,6 +1553,7 @@ class CangVoiceInputMethodService : InputMethodService(),
             showKeyboardArea()
             quickActionsBar?.visibility = View.GONE
             candidateScroll?.visibility = View.GONE
+            btnExpandCandidates?.visibility = View.GONE
             composingBadge?.visibility = View.GONE
             voiceToolbarStrip?.visibility = View.VISIBLE
             btnVoiceInlineLang?.text = VoiceDictationManager.shortBadge(currentVoiceLang)
@@ -1293,6 +1606,7 @@ class CangVoiceInputMethodService : InputMethodService(),
         if (listening) {
             quickActionsBar?.visibility = View.GONE
             candidateScroll?.visibility = View.GONE
+            btnExpandCandidates?.visibility = View.GONE
             composingBadge?.visibility = View.GONE
             voiceToolbarStrip?.visibility = View.VISIBLE
             tvVoiceInlineStatus?.apply {
@@ -1337,12 +1651,19 @@ class CangVoiceInputMethodService : InputMethodService(),
             }
         }
 
+        val isEnglishVoice = currentVoiceLang == VoiceDictationManager.LANG_ENGLISH
+        val punctuatedText = if (prefs.voiceAutoPunctuation && res.commands.isEmpty() && res.convertedText.isNotEmpty()) {
+            CantoneseAutoPunctuator.apply(res.convertedText, isEnglishMode = isEnglishVoice)
+        } else {
+            res.convertedText
+        }
+
         val before = ic.getTextBeforeCursor(6, 0)?.toString().orEmpty()
-        val formatted = if (res.convertedText.isNotEmpty()) {
+        val formatted = if (punctuatedText.isNotEmpty()) {
             VoiceTextFormatter.formatForInsertion(
                 textBeforeCursor = before,
-                dictatedText = res.convertedText,
-                isEnglishMode = currentVoiceLang == VoiceDictationManager.LANG_ENGLISH
+                dictatedText = punctuatedText,
+                isEnglishMode = isEnglishVoice
             )
         } else ""
 
@@ -1357,7 +1678,8 @@ class CangVoiceInputMethodService : InputMethodService(),
             }
         }
 
-        if (res.wasConverted && res.convertedText != res.rawText) {
+        val wasModified = (res.wasConverted && res.convertedText != res.rawText) || punctuatedText != res.rawText
+        if (wasModified) {
             lastVoiceRaw = res.rawText
             lastVoiceCommitted = formatted
             btnVoiceInlineRevert?.visibility = View.VISIBLE
@@ -1446,6 +1768,9 @@ class CangVoiceInputMethodService : InputMethodService(),
         emojiPanel?.visibility = View.GONE
         clipboardPanel?.visibility = View.GONE
         resizePanel?.visibility = View.GONE
+        textEditPanel?.visibility = View.GONE
+        candidateGridOverlay?.visibility = View.GONE
+        btnExpandCandidates?.text = "⌄"
     }
 
     private fun showKeyboardArea() {
@@ -1618,6 +1943,20 @@ class CangVoiceInputMethodService : InputMethodService(),
         }
     }
 
+    private fun toggleTextEditPanel() {
+        commitAllComposing()
+        if (voiceManager.isListening()) voiceManager.stop()
+        if (isTranslateOpen) closeTranslatePanel()
+        if (textEditPanel?.visibility == View.VISIBLE) {
+            showKeyboardArea()
+        } else {
+            hideAllPanels()
+            textEditPanel?.resetSelectMode()
+            textEditPanel?.applyPalette(activePalette())
+            textEditPanel?.visibility = View.VISIBLE
+        }
+    }
+
     private fun switchToGboardForStickers() {
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         val gboard = imm.enabledInputMethodList.firstOrNull {
@@ -1705,6 +2044,7 @@ class CangVoiceInputMethodService : InputMethodService(),
             val iconRes = when (item.id) {
                 ToolbarConfigLogic.ID_MENU -> R.drawable.ic_settings
                 ToolbarConfigLogic.ID_RESIZE -> R.drawable.ic_resize
+                ToolbarConfigLogic.ID_TEXT_EDIT -> R.drawable.ic_text_edit
                 ToolbarConfigLogic.ID_MIC -> R.drawable.ic_mic
                 ToolbarConfigLogic.ID_TRANSLATE -> R.drawable.ic_translate
                 ToolbarConfigLogic.ID_CLIPBOARD -> R.drawable.ic_clipboard
@@ -1752,6 +2092,7 @@ class CangVoiceInputMethodService : InputMethodService(),
                             })
                         }
                         ToolbarConfigLogic.ID_RESIZE -> toggleResizePanel()
+                        ToolbarConfigLogic.ID_TEXT_EDIT -> toggleTextEditPanel()
                         ToolbarConfigLogic.ID_MIC -> toggleVoiceDictation()
                         ToolbarConfigLogic.ID_TRANSLATE -> toggleTranslatePanel()
                         ToolbarConfigLogic.ID_CLIPBOARD -> toggleClipboardPanel()
@@ -1900,6 +2241,9 @@ class CangVoiceInputMethodService : InputMethodService(),
         clipboardPanel?.setBackgroundColor(p.bg)
         // ResizePanelView stays transparent so live keyboard keys shine cleanly underneath!
         resizePanel?.applyPalette(p)
+        textEditPanel?.applyPalette(p)
+        candidateGridOverlay?.applyPalette(p)
+        btnExpandCandidates?.setTextColor(p.iconTint)
 
         // Theme Gboard inline Translate bar
         translatePanel?.setBackgroundColor(p.toolbarBg)
@@ -1994,6 +2338,8 @@ class CangVoiceInputMethodService : InputMethodService(),
         voiceOverlay?.layoutParams = voiceOverlay?.layoutParams?.apply { height = overlayH }
         emojiPanel?.layoutParams = emojiPanel?.layoutParams?.apply { height = overlayH }
         clipboardPanel?.layoutParams = clipboardPanel?.layoutParams?.apply { height = overlayH }
+        textEditPanel?.layoutParams = textEditPanel?.layoutParams?.apply { height = overlayH }
+        candidateGridOverlay?.layoutParams = candidateGridOverlay?.layoutParams?.apply { height = overlayH }
         // Keep resizePanel MATCH_PARENT so the frame hugs the exact live keyboard bounds!
         resizePanel?.requestLayout()
         resizePanel?.invalidate()

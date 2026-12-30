@@ -21,6 +21,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.cangvoice.ime.R
 import com.cangvoice.ime.data.PrefsManager
+import com.cangvoice.ime.data.SettingsBackupManager
 import com.cangvoice.ime.databinding.ActivitySettingsBinding
 import com.cangvoice.ime.ime.KeyboardTheme
 import com.cangvoice.ime.model.KeycapLayout
@@ -30,6 +31,9 @@ import com.cangvoice.ime.update.AppUpdater
 import com.cangvoice.ime.update.UpdateRelease
 import com.google.android.material.materialswitch.MaterialSwitch
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class SettingsActivity : AppCompatActivity() {
 
@@ -41,9 +45,9 @@ class SettingsActivity : AppCompatActivity() {
 
     private val currentVersionName: String by lazy {
         try {
-            packageManager.getPackageInfo(packageName, 0).versionName ?: "1.4.0"
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "2.0.0"
         } catch (_: Exception) {
-            "1.4.0"
+            "2.0.0"
         }
     }
 
@@ -56,6 +60,42 @@ class SettingsActivity : AppCompatActivity() {
             Toast.makeText(this, "未獲得麥克風權限，語音聽寫暫未能使用", Toast.LENGTH_SHORT).show()
         }
         refreshSetupStatus()
+    }
+
+    private val exportBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            val json = SettingsBackupManager.exportToJson(prefs)
+            contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(json.toByteArray(Charsets.UTF_8))
+                out.flush()
+            }
+            Toast.makeText(this, "✅ 已匯出設定、個人學習記憶同標點規則", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "匯出失敗：${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private val importBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            val raw = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
+                it.readText()
+            }.orEmpty()
+            val summary = SettingsBackupManager.importFromJson(prefs, raw)
+            syncAllControlsFromPrefs()
+            Toast.makeText(
+                this,
+                "✅ 已還原 ${summary.restoredPrefsCount} 項設定・${summary.restoredNgramPairs} 組配詞・${summary.restoredRulesCount} 條規則",
+                Toast.LENGTH_LONG
+            ).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "匯入失敗：${e.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -83,15 +123,18 @@ class SettingsActivity : AppCompatActivity() {
         binding.rowToolbarOrder.setOnClickListener { showToolbarOrderDialog() }
 
         // Switches
-        binding.swAutoCap.isChecked = prefs.autoCapEnglish
         binding.swAutoCap.setOnCheckedChangeListener { _, isChecked ->
             prefs.autoCapEnglish = isChecked
         }
-        binding.swEnterSend.isChecked = prefs.enterSendsInMultiline
+        binding.swEnglishAutoCorrect.setOnCheckedChangeListener { _, isChecked ->
+            prefs.englishAutoCorrect = isChecked
+        }
+        binding.swDoubleSpacePeriod.setOnCheckedChangeListener { _, isChecked ->
+            prefs.doubleSpacePeriod = isChecked
+        }
         binding.swEnterSend.setOnCheckedChangeListener { _, isChecked ->
             prefs.enterSendsInMultiline = isChecked
         }
-        binding.swPersonalLearning.isChecked = prefs.personalLearningEnabled
         binding.swPersonalLearning.setOnCheckedChangeListener { _, isChecked ->
             prefs.personalLearningEnabled = isChecked
         }
@@ -99,34 +142,31 @@ class SettingsActivity : AppCompatActivity() {
             showPersonalLearningDialog()
         }
 
-        binding.swNumberRow.isChecked = prefs.showNumberRow
         binding.swNumberRow.setOnCheckedChangeListener { _, isChecked ->
             prefs.showNumberRow = isChecked
         }
 
-        binding.swClipboardSync.isChecked = prefs.clipboardAutoSync
         binding.swClipboardSync.setOnCheckedChangeListener { _, isChecked ->
             prefs.clipboardAutoSync = isChecked
         }
 
-        binding.swClipboardExpire.isChecked = prefs.clipboardAutoExpire
         binding.swClipboardExpire.setOnCheckedChangeListener { _, isChecked ->
             prefs.clipboardAutoExpire = isChecked
         }
 
         // Gboard-style voice input controls
         binding.rowVoiceDefaultLang.setOnClickListener { showVoiceDefaultLangDialog() }
-        binding.swVoiceLiveStream.isChecked = prefs.voiceLiveStreaming
         binding.swVoiceLiveStream.setOnCheckedChangeListener { _, isChecked ->
             prefs.voiceLiveStreaming = isChecked
         }
-        binding.swVoiceAutoStop.isChecked = prefs.voiceAutoStopOnPause
         binding.swVoiceAutoStop.setOnCheckedChangeListener { _, isChecked ->
             prefs.voiceAutoStopOnPause = isChecked
         }
+        binding.swVoiceAutoPunct.setOnCheckedChangeListener { _, isChecked ->
+            prefs.voiceAutoPunctuation = isChecked
+        }
 
         // Sizing & haptic sliders
-        syncSizingViews()
         binding.btnResetSizing.setOnClickListener {
             prefs.keyboardHeightPercent = 100
             prefs.keyFontScalePercent = 100
@@ -163,8 +203,6 @@ class SettingsActivity : AppCompatActivity() {
             binding.tvBottomLiftLabel.text = "底部高低偏移：$progress dp"
             if (fromUser) prefs.bottomPaddingDp = progress
         })
-        binding.sbHaptic.progress = prefs.hapticStrength
-        binding.tvHapticLabel.text = "按鍵震動強度：${prefs.hapticStrength}%"
         binding.sbHaptic.setOnSeekBarChangeListener(simpleSeek { progress, fromUser ->
             binding.tvHapticLabel.text = "按鍵震動強度：$progress%"
             if (fromUser) prefs.hapticStrength = progress
@@ -175,14 +213,41 @@ class SettingsActivity : AppCompatActivity() {
             startActivity(Intent(this, PunctuationRulesActivity::class.java))
         }
 
+        // 1-tap JSON backup & restore
+        binding.btnExportBackup.setOnClickListener {
+            val dateStr = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+            exportBackupLauncher.launch("CangVoiceIME-backup-$dateStr.json")
+        }
+        binding.btnImportBackup.setOnClickListener {
+            importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+        }
+
         // In-app updater
-        binding.swAutoCheckUpdate.isChecked = prefs.autoCheckUpdates
         binding.swAutoCheckUpdate.setOnCheckedChangeListener { _, isChecked ->
             prefs.autoCheckUpdates = isChecked
         }
         binding.btnCheckUpdate.setOnClickListener { performUpdateCheck(silent = false) }
         binding.btnConfigUpdateUrl.setOnClickListener { showUpdateUrlDialog() }
 
+        syncAllControlsFromPrefs()
+    }
+
+    private fun syncAllControlsFromPrefs() {
+        binding.swAutoCap.isChecked = prefs.autoCapEnglish
+        binding.swEnglishAutoCorrect.isChecked = prefs.englishAutoCorrect
+        binding.swDoubleSpacePeriod.isChecked = prefs.doubleSpacePeriod
+        binding.swEnterSend.isChecked = prefs.enterSendsInMultiline
+        binding.swPersonalLearning.isChecked = prefs.personalLearningEnabled
+        binding.swNumberRow.isChecked = prefs.showNumberRow
+        binding.swClipboardSync.isChecked = prefs.clipboardAutoSync
+        binding.swClipboardExpire.isChecked = prefs.clipboardAutoExpire
+        binding.swVoiceLiveStream.isChecked = prefs.voiceLiveStreaming
+        binding.swVoiceAutoStop.isChecked = prefs.voiceAutoStopOnPause
+        binding.swVoiceAutoPunct.isChecked = prefs.voiceAutoPunctuation
+        binding.swAutoCheckUpdate.isChecked = prefs.autoCheckUpdates
+        binding.sbHaptic.progress = prefs.hapticStrength
+        binding.tvHapticLabel.text = "按鍵震動強度：${prefs.hapticStrength}%"
+        syncSizingViews()
         refreshSummaries()
         refreshUpdateStatusLabel()
     }

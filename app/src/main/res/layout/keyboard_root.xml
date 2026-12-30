@@ -59,6 +59,20 @@
                     android:orientation="horizontal" />
             </HorizontalScrollView>
 
+            <!-- Expand multi-row candidate grid button (shown when >4 candidates) -->
+            <TextView
+                android:id="@+id/btnExpandCandidates"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:layout_marginStart="2dp"
+                android:layout_marginEnd="2dp"
+                android:gravity="center"
+                android:text="⌄"
+                android:textColor="@color/kb_icon_tint"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
             <!-- Dynamic user-ordered toolbar (long-press any icon & drag left/right!) -->
             <LinearLayout
                 android:id="@+id/quickActionsBar"
@@ -633,6 +647,20 @@
                 android:id="@+id/resizePanel"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
+                android:visibility="gone" />
+
+            <!-- 6. Gboard-style 4-way Cursor & Text Editing Panel -->
+            <com.cangvoice.ime.ime.TextEditPanelView
+                android:id="@+id/textEditPanel"
+                android:layout_width="match_parent"
+                android:layout_height="266dp"
+                android:visibility="gone" />
+
+            <!-- 7. Expandable 5-column Candidate Grid Drawer -->
+            <com.cangvoice.ime.ime.CandidateGridOverlay
+                android:id="@+id/candidateGridOverlay"
+                android:layout_width="match_parent"
+                android:layout_height="266dp"
                 android:visibility="gone" />
         </FrameLayout>
     </LinearLayout>

@@ -39,6 +39,7 @@ class KeyboardCanvasView @JvmOverloads constructor(
     interface Listener {
         fun onKeyText(text: String)
         fun onBackspace()
+        fun onBackspaceSlideWordDelete()
         fun onShiftToggle(doubleTap: Boolean)
         fun onShiftLongPressWildcard()
         fun onToggleSymbolPage()
@@ -76,7 +77,12 @@ class KeyboardCanvasView @JvmOverloads constructor(
     private var showNumberRow: Boolean = true
 
     private val laidOutKeys = mutableListOf<LaidOutKey>()
-    private var activeKey: LaidOutKey? = null
+    // Multi-touch pointer tracking (pointerId -> pressed key) for zero-drop rapid two-thumb typing!
+    private val activePointers = LinkedHashMap<Int, LaidOutKey>()
+    private var backspacePointerId: Int = -1
+    private var backspaceStartX: Float = 0f
+    private var backspaceSlideSteps: Int = 0
+    private var shiftPointerId: Int = -1
     private var shiftLongPressed = false
     private var lastShiftTapMs = 0L
 
@@ -101,8 +107,8 @@ class KeyboardCanvasView @JvmOverloads constructor(
     private val repeatHandler = Handler(Looper.getMainLooper())
     private val repeatBackspace = object : Runnable {
         override fun run() {
-            val k = activeKey ?: return
-            if (k.def.kind == KeyKind.BACKSPACE) {
+            val k = activePointers[backspacePointerId] ?: return
+            if (k.def.kind == KeyKind.BACKSPACE && backspaceSlideSteps == 0) {
                 listener?.onBackspace()
                 listener?.onHaptic(strong = false)
                 repeatHandler.postDelayed(this, 55L)
@@ -110,7 +116,7 @@ class KeyboardCanvasView @JvmOverloads constructor(
         }
     }
     private val shiftLongPressRunnable = Runnable {
-        val k = activeKey ?: return@Runnable
+        val k = activePointers[shiftPointerId] ?: return@Runnable
         if (k.def.kind == KeyKind.SHIFT && mode == InputMode.CANGJIE) {
             shiftLongPressed = true
             listener?.onHaptic(strong = true)
@@ -333,7 +339,7 @@ class KeyboardCanvasView @JvmOverloads constructor(
         val isNumpad = mode == InputMode.NUMBER && isNumericField && !showSymbolSubpage
 
         for (item in laidOutKeys) {
-            val isPressed = activeKey == item
+            val isPressed = activePointers.values.contains(item)
             val def = item.def
             val r = item.bounds
 
@@ -422,19 +428,41 @@ class KeyboardCanvasView @JvmOverloads constructor(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                shiftLongPressed = false
-                val hit = findNearestKey(event.x, event.y)
-                activeKey = hit
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                val idx = event.actionIndex
+                val pid = event.getPointerId(idx)
+                val x = event.getX(idx)
+                val y = event.getY(idx)
+                val hit = findNearestKey(x, y)
+
                 if (hit != null) {
+                    // Gboard-style fast two-thumb rollover: commit any earlier held text key immediately
+                    // so rapid alternating thumbs ALWAYS land in exact press order with zero dropped keys!
+                    if (hit.def.kind == KeyKind.NORMAL || hit.def.kind == KeyKind.SPECIAL) {
+                        val toCommit = activePointers.entries.filter {
+                            it.key != pid && (it.value.def.kind == KeyKind.NORMAL || it.value.def.kind == KeyKind.SPECIAL)
+                        }
+                        for ((oldPid, oldKey) in toCommit) {
+                            activePointers.remove(oldPid)
+                            listener?.onKeyText(oldKey.def.output)
+                        }
+                    }
+
+                    activePointers[pid] = hit
                     listener?.onHaptic(strong = false)
+
                     when (hit.def.kind) {
                         KeyKind.BACKSPACE -> {
+                            backspacePointerId = pid
+                            backspaceStartX = x
+                            backspaceSlideSteps = 0
                             listener?.onBackspace()
                             repeatHandler.removeCallbacks(repeatBackspace)
                             repeatHandler.postDelayed(repeatBackspace, 380L)
                         }
                         KeyKind.SHIFT -> {
+                            shiftPointerId = pid
+                            shiftLongPressed = false
                             repeatHandler.removeCallbacks(shiftLongPressRunnable)
                             repeatHandler.postDelayed(shiftLongPressRunnable, 480L)
                         }
@@ -447,27 +475,64 @@ class KeyboardCanvasView @JvmOverloads constructor(
             }
 
             MotionEvent.ACTION_MOVE -> {
-                val hit = findNearestKey(event.x, event.y)
-                if (hit != activeKey) {
-                    repeatHandler.removeCallbacks(repeatBackspace)
-                    repeatHandler.removeCallbacks(shiftLongPressRunnable)
-                    activeKey = hit
-                    if (hit != null && hit.def.kind == KeyKind.NORMAL) {
-                        showPopup(hit)
-                    } else {
-                        dismissPopup()
+                var changed = false
+                for (i in 0 until event.pointerCount) {
+                    val pid = event.getPointerId(i)
+                    val x = event.getX(i)
+                    val y = event.getY(i)
+
+                    // Gboard Backspace slide-left whole-word delete!
+                    if (pid == backspacePointerId) {
+                        val slideLeftPx = backspaceStartX - x
+                        val triggerPx = 28f * density
+                        val stepPx = 24f * density
+                        if (slideLeftPx >= triggerPx) {
+                            repeatHandler.removeCallbacks(repeatBackspace)
+                            val targetSteps = ((slideLeftPx - triggerPx) / stepPx).toInt() + 1
+                            while (backspaceSlideSteps < targetSteps) {
+                                backspaceSlideSteps++
+                                listener?.onBackspaceSlideWordDelete()
+                                listener?.onHaptic(strong = true)
+                            }
+                        }
+                        continue
                     }
-                    invalidate()
+
+                    val prev = activePointers[pid] ?: continue
+                    val hit = findNearestKey(x, y)
+                    if (hit != prev) {
+                        if (pid == shiftPointerId) repeatHandler.removeCallbacks(shiftLongPressRunnable)
+                        if (hit != null) {
+                            activePointers[pid] = hit
+                            if (hit.def.kind == KeyKind.NORMAL) showPopup(hit) else dismissPopup()
+                        } else {
+                            activePointers.remove(pid)
+                            dismissPopup()
+                        }
+                        changed = true
+                    }
                 }
+                if (changed) invalidate()
                 return true
             }
 
-            MotionEvent.ACTION_UP -> {
-                repeatHandler.removeCallbacks(repeatBackspace)
-                repeatHandler.removeCallbacks(shiftLongPressRunnable)
-                dismissPopup()
-                val released = activeKey
-                activeKey = null
+            MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP -> {
+                val idx = event.actionIndex
+                val pid = event.getPointerId(idx)
+                val released = activePointers.remove(pid)
+
+                if (pid == backspacePointerId) {
+                    repeatHandler.removeCallbacks(repeatBackspace)
+                    backspacePointerId = -1
+                    backspaceSlideSteps = 0
+                }
+                if (pid == shiftPointerId) {
+                    repeatHandler.removeCallbacks(shiftLongPressRunnable)
+                    shiftPointerId = -1
+                }
+                if (activePointers.isEmpty()) {
+                    dismissPopup()
+                }
                 if (released != null) {
                     when (released.def.kind) {
                         KeyKind.NORMAL, KeyKind.SPECIAL -> listener?.onKeyText(released.def.output)
@@ -491,7 +556,10 @@ class KeyboardCanvasView @JvmOverloads constructor(
                 repeatHandler.removeCallbacks(repeatBackspace)
                 repeatHandler.removeCallbacks(shiftLongPressRunnable)
                 dismissPopup()
-                activeKey = null
+                activePointers.clear()
+                backspacePointerId = -1
+                backspaceSlideSteps = 0
+                shiftPointerId = -1
                 invalidate()
                 return true
             }

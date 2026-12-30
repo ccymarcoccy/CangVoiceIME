@@ -47,7 +47,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="v1.9.0"
+                    android:text="v2.0.0"
                     android:textColor="@color/brand_text_secondary"
                     android:textSize="12.5sp" />
             </LinearLayout>
@@ -275,6 +275,44 @@
                 android:text="英文模式自動句首大寫"
                 android:textColor="@color/brand_text_primary"
                 android:textSize="16sp" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="0.5dp"
+                android:layout_marginStart="20dp"
+                android:background="@color/brand_divider" />
+
+            <!-- English fuzzy auto-correct switch (default OFF to protect HK Cantonese romanization) -->
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swEnglishAutoCorrect"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="20dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="10dp"
+                android:text="空格自動糾正英文拼錯（按 ⌫ 即還原）"
+                android:textColor="@color/brand_text_primary"
+                android:textSize="15.5sp" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="0.5dp"
+                android:layout_marginStart="20dp"
+                android:background="@color/brand_divider" />
+
+            <!-- Double-space period switch (default ON) -->
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swDoubleSpacePeriod"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="20dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="10dp"
+                android:text="英文雙擊空格自動插入句號「. 」"
+                android:textColor="@color/brand_text_primary"
+                android:textSize="15.5sp" />
 
             <View
                 android:layout_width="match_parent"
@@ -790,6 +828,24 @@
                 android:layout_marginStart="20dp"
                 android:background="@color/brand_divider" />
 
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swVoiceAutoPunct"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="20dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="10dp"
+                android:text="語音智能自動斷句加標點（？／。）"
+                android:textColor="@color/brand_text_primary"
+                android:textSize="15.5sp" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="0.5dp"
+                android:layout_marginStart="20dp"
+                android:background="@color/brand_divider" />
+
             <!-- Custom punctuation rules row -->
             <LinearLayout
                 android:id="@+id/cardPunctuationRules"
@@ -837,14 +893,14 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- ===== Section 4: 系統與更新 ===== -->
+        <!-- ===== Section 4: 備份、系統與更新 ===== -->
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="20dp"
             android:layout_marginTop="18dp"
             android:layout_marginBottom="4dp"
-            android:text="系統與更新"
+            android:text="備份、系統與更新"
             android:textColor="@color/brand_primary"
             android:textSize="13sp"
             android:textStyle="bold" />
@@ -860,10 +916,48 @@
             android:paddingBottom="14dp">
 
             <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="換機備份（設定、個人學習記憶、常用字頻、釘選剪貼簿、標點規則）"
+                android:textColor="@color/brand_text_secondary"
+                android:textSize="12.5sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="14dp"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnExportBackup"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
+                    android:layout_weight="1"
+                    android:text="匯出備份檔" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnImportBackup"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="匯入還原" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="0.5dp"
+                android:layout_marginBottom="14dp"
+                android:background="@color/brand_divider" />
+
+            <TextView
                 android:id="@+id/tvUpdateStatus"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="目前版本：v1.9.0"
+                android:text="目前版本：v2.0.0"
                 android:textColor="@color/brand_text_secondary"
                 android:textSize="13sp" />
 

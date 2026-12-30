@@ -20,6 +20,7 @@ object ToolbarConfigLogic {
     const val ID_EMOJI = "emoji"
     const val ID_GIF = "gif"
     const val ID_UNDO = "undo"
+    const val ID_TEXT_EDIT = "text_edit"
 
     // Legacy IDs migrated seamlessly
     private const val LEGACY_SETTINGS = "settings"
@@ -33,7 +34,8 @@ object ToolbarConfigLogic {
         ID_CLIPBOARD to "剪貼簿",
         ID_EMOJI to "Emoji",
         ID_GIF to "GIF / 貼圖",
-        ID_UNDO to "還原原字（圓鈕）"
+        ID_UNDO to "還原原字（圓鈕）",
+        ID_TEXT_EDIT to "文字編輯面板"
     )
 
     fun defaultItems(): List<ToolbarItemState> = listOf(
@@ -44,7 +46,8 @@ object ToolbarConfigLogic {
         ToolbarItemState(ID_EMOJI, LABEL_MAP.getValue(ID_EMOJI), visible = true),
         ToolbarItemState(ID_GIF, LABEL_MAP.getValue(ID_GIF), visible = true),
         ToolbarItemState(ID_UNDO, LABEL_MAP.getValue(ID_UNDO), visible = true),
-        ToolbarItemState(ID_RESIZE, LABEL_MAP.getValue(ID_RESIZE), visible = false)
+        ToolbarItemState(ID_RESIZE, LABEL_MAP.getValue(ID_RESIZE), visible = false),
+        ToolbarItemState(ID_TEXT_EDIT, LABEL_MAP.getValue(ID_TEXT_EDIT), visible = false)
     )
 
     fun serialize(items: List<ToolbarItemState>): String =
