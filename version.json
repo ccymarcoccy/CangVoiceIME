@@ -1,6 +1,6 @@
 {
-  "version": "1.6.1",
-  "apkUrl": "https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/CangVoiceIME-1.6.1.apk",
-  "sizeBytes": 6305717,
-  "notes": "倉語輸入 v1.6.1：\n• 統一全部顯示名稱為「倉語輸入」\n• 移除輸入法選單多餘副標題，Android「選擇輸入法」選單乾淨顯示單行「倉語輸入」\n• 完整保留 1:1 Gboard 倉頡排版、倉頡連打自動分詞、Gboard 式語音輸入＋口語即時標點同防快取 OTA"
+  "version": "1.7.0",
+  "apkUrl": "https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/CangVoiceIME-1.7.0.apk",
+  "sizeBytes": 6337390,
+  "notes": "倉語輸入 v1.7.0：\n• 統一顯示名稱為「倉語輸入」，移除選單副標題只顯示乾淨單行\n• 修正輸入鍵（Enter）：顯示與實際動作 100% 一致，聊天欄位預設直接傳送（設定可關），長按隨時分行\n• 升級為 Gboard 式直接拖拉調整鍵盤高度／高低／闊度藍框（即時睇住真實鍵盤縮放）\n• 頂位工具列支援長按拖曳左右即時排次序\n• 新增 Gboard 式即時翻譯功能與工具列按鈕（免 API Key，支援 9 種語言對調、帶入選取文字及插入）\n• 升級 Gboard 式 Emoji 面板（8 大分類連續捲動、廣東話快捷標籤、手勢長按 5 種膚色）"
 }
