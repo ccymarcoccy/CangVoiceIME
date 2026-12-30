@@ -1,0 +1,6 @@
+{
+  "version": "1.2.1",
+  "apkUrl": "https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/CangVoiceIME-1.2.1.apk",
+  "sizeBytes": 6356447,
+  "notes": "倉語輸入 v1.2.1：\n• 全新深紫色鍵盤 Logo\n• 預設啟用免登入 App 內一鍵更新（自動檢查、進度條下載並覆蓋升級）\n• 類 Gboard 自動同步剪貼簿（釘選／清空／敏感密碼過濾／30秒快捷貼上）\n• 鍵盤高度／字體大細／闊度對齊／底部高低偏移即時微調\n• 倉頡三五代、英文、3×4 數字九宮格、Google 連續粵英語音標點轉換"
+}
