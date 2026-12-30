@@ -50,6 +50,11 @@ object ClipboardStoreLogic {
         return pinned.take(MAX_PINNED) + unpinned.take(MAX_UNPINNED)
     }
 
+    fun canSwipeDelete(item: ClipboardItem): Boolean = !item.pinned
+
+    fun deleteUnpinnedClip(existing: List<ClipboardItem>, id: String): List<ClipboardItem> =
+        existing.filterNot { it.id == id && !it.pinned }
+
     fun deleteClip(existing: List<ClipboardItem>, id: String): List<ClipboardItem> =
         existing.filterNot { it.id == id }
 
@@ -79,8 +84,12 @@ class SystemClipboardWatcher(
         context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
 
     private var registered = false
+    // Remembers deleted clip text so reopening the panel doesn't immediately re-import
+    // the exact same clip from Android's unchanged primaryClip until user copies again.
+    private val suppressedClipTexts = mutableSetOf<String>()
 
     private val primaryClipListener = ClipboardManager.OnPrimaryClipChangedListener {
+        suppressedClipTexts.clear()
         if (prefs.clipboardAutoSync) {
             captureCurrentClip(notify = true)
         }
@@ -122,6 +131,7 @@ class SystemClipboardWatcher(
 
             val raw = clip.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
             if (raw.isBlank() || raw.length > 4000) return null
+            if (raw in suppressedClipTexts) return null
 
             val existing = prefs.getClipboardItems()
             val alreadyLatest = existing.firstOrNull { !it.pinned }?.text == raw ||
@@ -154,13 +164,26 @@ class SystemClipboardWatcher(
     }
 
     fun delete(id: String): List<ClipboardItem> {
-        val updated = ClipboardStoreLogic.deleteClip(getItems(), id)
+        val current = getItems()
+        current.firstOrNull { it.id == id }?.let { suppressedClipTexts.add(it.text) }
+        val updated = ClipboardStoreLogic.deleteClip(current, id)
+        prefs.saveClipboardItems(updated)
+        return updated
+    }
+
+    fun deleteUnpinned(id: String): List<ClipboardItem> {
+        val current = getItems()
+        val target = current.firstOrNull { it.id == id && !it.pinned } ?: return current
+        suppressedClipTexts.add(target.text)
+        val updated = ClipboardStoreLogic.deleteUnpinnedClip(current, id)
         prefs.saveClipboardItems(updated)
         return updated
     }
 
     fun clearUnpinned(): List<ClipboardItem> {
-        val updated = ClipboardStoreLogic.clearUnpinned(getItems())
+        val current = getItems()
+        current.filter { !it.pinned }.forEach { suppressedClipTexts.add(it.text) }
+        val updated = ClipboardStoreLogic.clearUnpinned(current)
         prefs.saveClipboardItems(updated)
         return updated
     }

@@ -1,6 +1,7 @@
 package com.cangvoice.ime.ime
 
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.util.AttributeSet
@@ -11,16 +12,20 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
 import com.cangvoice.ime.R
+import com.cangvoice.ime.data.ClipboardStoreLogic
 import com.cangvoice.ime.data.PrefsManager
 import com.cangvoice.ime.data.SystemClipboardWatcher
 import com.cangvoice.ime.model.ClipboardItem
+import kotlin.math.abs
 
 /**
  * Gboard-style in-keyboard Clipboard panel:
  * - Auto-sync toggle backed by Android ClipboardManager listener
  * - 2-column clip cards (pinned items float to top with pin badge)
+ * - Swipe left or right on any unpinned card to delete it immediately (pinned items are protected)
  * - Tap card to paste, tap pin to pin/unpin, tap delete to remove, clear unpinned in one tap
  */
 class ClipboardPanelView @JvmOverloads constructor(
@@ -32,6 +37,7 @@ class ClipboardPanelView @JvmOverloads constructor(
     interface Listener {
         fun onPasteClip(text: String)
         fun onCloseClipboardPanel()
+        fun onHaptic(strong: Boolean) {}
     }
 
     var listener: Listener? = null
@@ -94,6 +100,7 @@ class ClipboardPanelView @JvmOverloads constructor(
             setPadding((8 * density).toInt(), (4 * density).toInt(), (8 * density).toInt(), (4 * density).toInt())
             setTextColor(ContextCompat.getColor(context, R.color.kb_key_subtext))
             setOnClickListener {
+                listener?.onHaptic(false)
                 watcher?.clearUnpinned()
                 refresh()
             }
@@ -116,7 +123,7 @@ class ClipboardPanelView @JvmOverloads constructor(
 
         // Content area
         emptyView = TextView(context).apply {
-            text = "剪貼簿暫時未有記錄\n複製任何文字後會自動同步嚟呢度"
+            text = "剪貼簿暫時未有記錄\n複製文字後會自動同步，未釘選項目可左右滑動刪除"
             textSize = 13.5f
             gravity = Gravity.CENTER
             setTextColor(ContextCompat.getColor(context, R.color.kb_key_subtext))
@@ -132,7 +139,70 @@ class ClipboardPanelView @JvmOverloads constructor(
             val p = (6 * density).toInt()
             setPadding(p, p, p, p)
         }
+        attachSwipeToDelete()
         addView(recyclerView, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+    }
+
+    private fun attachSwipeToDelete() {
+        val swipeCallback = object : ItemTouchHelper.SimpleCallback(
+            0,
+            ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT
+        ) {
+            override fun getSwipeDirs(
+                recyclerView: RecyclerView,
+                viewHolder: RecyclerView.ViewHolder
+            ): Int {
+                val item = adapter.itemAt(viewHolder.bindingAdapterPosition) ?: return 0
+                // Strictly allow swipe-to-delete ONLY for unpinned items; pinned items stay locked.
+                return if (ClipboardStoreLogic.canSwipeDelete(item)) {
+                    ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT
+                } else {
+                    0
+                }
+            }
+
+            override fun onMove(
+                recyclerView: RecyclerView,
+                viewHolder: RecyclerView.ViewHolder,
+                target: RecyclerView.ViewHolder
+            ): Boolean = false
+
+            override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
+                val pos = viewHolder.bindingAdapterPosition
+                val item = adapter.itemAt(pos) ?: return
+                if (!ClipboardStoreLogic.canSwipeDelete(item)) {
+                    adapter.notifyItemChanged(pos)
+                    return
+                }
+                listener?.onHaptic(false)
+                watcher?.deleteUnpinned(item.id)
+                refresh()
+            }
+
+            override fun onChildDraw(
+                c: Canvas,
+                recyclerView: RecyclerView,
+                viewHolder: RecyclerView.ViewHolder,
+                dX: Float,
+                dY: Float,
+                actionState: Int,
+                isCurrentlyActive: Boolean
+            ) {
+                if (actionState == ItemTouchHelper.ACTION_STATE_SWIPE) {
+                    val width = viewHolder.itemView.width.coerceAtLeast(1).toFloat()
+                    val ratio = (abs(dX) / width).coerceIn(0f, 1f)
+                    viewHolder.itemView.alpha = (1f - ratio * 0.78f).coerceIn(0.22f, 1f)
+                }
+                super.onChildDraw(c, recyclerView, viewHolder, dX, dY, actionState, isCurrentlyActive)
+            }
+
+            override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
+                super.clearView(recyclerView, viewHolder)
+                viewHolder.itemView.alpha = 1f
+                viewHolder.itemView.translationX = 0f
+            }
+        }
+        ItemTouchHelper(swipeCallback).attachToRecyclerView(recyclerView)
     }
 
     fun bind(prefsManager: PrefsManager, clipboardWatcher: SystemClipboardWatcher) {
@@ -185,6 +255,8 @@ class ClipboardPanelView @JvmOverloads constructor(
             notifyDataSetChanged()
         }
 
+        fun itemAt(position: Int): ClipboardItem? = items.getOrNull(position)
+
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
             val card = LinearLayout(parent.context).apply {
                 orientation = VERTICAL
@@ -234,6 +306,8 @@ class ClipboardPanelView @JvmOverloads constructor(
 
         override fun onBindViewHolder(holder: VH, position: Int) {
             val item = items[position]
+            holder.itemView.alpha = 1f
+            holder.itemView.translationX = 0f
             holder.tvText.text = item.text.replace('\n', ' ')
             holder.tvPin.text = if (item.pinned) "📌 已釘選" else "釘選"
             holder.tvPin.setTextColor(
@@ -250,10 +324,12 @@ class ClipboardPanelView @JvmOverloads constructor(
                 listener?.onPasteClip(item.text)
             }
             holder.tvPin.setOnClickListener {
+                listener?.onHaptic(false)
                 watcher?.togglePin(item.id)
                 refresh()
             }
             holder.tvDel.setOnClickListener {
+                listener?.onHaptic(false)
                 watcher?.delete(item.id)
                 refresh()
             }

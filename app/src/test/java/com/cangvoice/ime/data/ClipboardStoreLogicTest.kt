@@ -56,4 +56,26 @@ class ClipboardStoreLogicTest {
         assertEquals(listOf("舊釘選", "新鮮普通"), kept.map { it.text })
         assertFalse(kept.last().pinned)
     }
+
+    @Test
+    fun swipeDeleteOnlyRemovesUnpinnedItems() {
+        var items = emptyList<ClipboardItem>()
+        items = ClipboardStoreLogic.addClip(items, "重要地址", nowMs = 1000L)
+        items = ClipboardStoreLogic.togglePin(items, items.first().id)
+        items = ClipboardStoreLogic.addClip(items, "臨時連結", nowMs = 2000L)
+
+        val pinnedItem = items.first { it.pinned }
+        val unpinnedItem = items.first { !it.pinned }
+
+        assertFalse(ClipboardStoreLogic.canSwipeDelete(pinnedItem))
+        assertTrue(ClipboardStoreLogic.canSwipeDelete(unpinnedItem))
+
+        // Attempting swipe-delete on pinned item must keep it untouched
+        val afterPinnedAttempt = ClipboardStoreLogic.deleteUnpinnedClip(items, pinnedItem.id)
+        assertEquals(2, afterPinnedAttempt.size)
+
+        // Swipe-delete on unpinned item removes only that item
+        val afterUnpinnedSwipe = ClipboardStoreLogic.deleteUnpinnedClip(items, unpinnedItem.id)
+        assertEquals(listOf("重要地址"), afterUnpinnedSwipe.map { it.text })
+    }
 }

@@ -184,9 +184,8 @@ class CangVoiceInputMethodService : InputMethodService(),
         personalLearner.loadFromJson(prefs.loadPersonalNgramsJson())
         prefs.registerListener(this)
 
-        clipboardWatcher = SystemClipboardWatcher(this, prefs) { newItem ->
+        clipboardWatcher = SystemClipboardWatcher(this, prefs) {
             mainHandler.post {
-                showQuickPasteChip(newItem.text)
                 if (clipboardPanel?.visibility == View.VISIBLE) {
                     clipboardPanel?.refresh()
                 }
@@ -450,6 +449,7 @@ class CangVoiceInputMethodService : InputMethodService(),
                 showKeyboardArea()
             }
             override fun onCloseClipboardPanel() = showKeyboardArea()
+            override fun onHaptic(strong: Boolean) = vibrate(strong)
         }
 
         resizePanel?.bind(prefs)
