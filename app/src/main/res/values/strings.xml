@@ -1,7 +1,7 @@
 <resources>
-    <string name="app_name">倉語輸入法</string>
-    <string name="app_subtitle">倉語輸入法</string>
-    <string name="subtype_cangjie">倉語輸入法</string>
+    <string name="app_name">倉語輸入</string>
+    <string name="app_subtitle">倉語輸入</string>
+    <string name="subtype_cangjie">倉語輸入</string>
 
     <string name="mode_cangjie">倉頡</string>
     <string name="mode_cangjie3">倉頡三代</string>
@@ -22,7 +22,7 @@
     <string name="gboard_not_found">未偵測到 Gboard，已切換至下一個輸入法</string>
 
     <string name="rules_title">自訂語音標點詞表</string>
-    <string name="settings_enable_ime">步驟 1：啟用「倉語輸入法」</string>
-    <string name="settings_select_ime">步驟 2：切換預設輸入法為「倉語輸入法」</string>
+    <string name="settings_enable_ime">步驟 1：啟用「倉語輸入」</string>
+    <string name="settings_select_ime">步驟 2：切換預設輸入法為「倉語輸入」</string>
     <string name="settings_grant_mic">步驟 3：允許麥克風權限（語音聽寫）</string>
 </resources>

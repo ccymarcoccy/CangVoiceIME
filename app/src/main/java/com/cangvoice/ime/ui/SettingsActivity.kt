@@ -501,7 +501,7 @@ class SettingsActivity : AppCompatActivity() {
         container.addView(bar)
 
         val dialog = AlertDialog.Builder(this)
-            .setTitle("下載倉語輸入法 v${release.version}")
+            .setTitle("下載倉語輸入 v${release.version}")
             .setView(container)
             .setCancelable(false)
             .create()
@@ -521,7 +521,7 @@ class SettingsActivity : AppCompatActivity() {
                     pendingDownloadedApk = apkFile
                     Toast.makeText(
                         this@SettingsActivity,
-                        "請允許「倉語輸入法」安裝未知應用程式，返回後會自動繼續安裝",
+                        "請允許「倉語輸入」安裝未知應用程式，返回後會自動繼續安裝",
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -579,7 +579,7 @@ class SettingsActivity : AppCompatActivity() {
             ContextCompat.getColor(this, if (allReady) R.color.status_ok else R.color.status_warn)
         )
         binding.tvSetupStatus.text = if (allReady) {
-            "✅ 「倉語輸入法」已準備就緒（啟用・預設・麥克風）"
+            "✅ 「倉語輸入」已準備就緒（啟用・預設・麥克風）"
         } else {
             val e = if (isEnabled) "✅ 啟用" else "⚠️ 啟用"
             val s = if (isSelected) "✅ 預設" else "⚠️ 預設"

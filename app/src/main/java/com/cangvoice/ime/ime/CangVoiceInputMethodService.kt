@@ -44,7 +44,7 @@ import com.cangvoice.ime.voice.VoiceDictationManager
 import com.cangvoice.ime.voice.VoiceTextFormatter
 
 /**
- * 倉語輸入法 v1.6.0 — Full Gboard Voice Typing + 1:1 Gboard Cangjie Layout
+ * 倉語輸入 v1.6.1 — Full Gboard Voice Typing + 1:1 Gboard Cangjie Layout
  */
 class CangVoiceInputMethodService : InputMethodService(),
     SharedPreferences.OnSharedPreferenceChangeListener {

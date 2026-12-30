@@ -51,7 +51,7 @@ class VoiceDictationManager(
         if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED
         ) {
-            listener.onErrorMessage("請前往「倉語輸入法」開啟麥克風權限", fatal = true)
+            listener.onErrorMessage("請前往「倉語輸入」開啟麥克風權限", fatal = true)
             return
         }
 
@@ -136,7 +136,7 @@ class VoiceDictationManager(
                     SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> recreateAndRestart(420L)
                     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
                         isActive = false
-                        listener.onErrorMessage("請前往「倉語輸入法」開啟麥克風權限", fatal = true)
+                        listener.onErrorMessage("請前往「倉語輸入」開啟麥克風權限", fatal = true)
                         listener.onListeningStateChanged(false, currentLanguageTag)
                     }
                     SpeechRecognizer.ERROR_NETWORK,

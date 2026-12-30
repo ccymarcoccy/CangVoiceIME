@@ -1,4 +1,4 @@
-# 倉語輸入法
+# 倉語輸入
 
 專為 Android 設計嘅極簡原生輸入法（深紫色鍵盤 Logo），還原 Gboard 倉頡排版，集中做好 **倉頡（三代／五代，支援連打自動分詞）⇄ 英文 ⇄ 數字**，配合 **空格鍵左右掃切換**、**Google 語音持續聽寫（口語即時轉標點符號）**、**類 Gboard 自動同步剪貼簿**、**大細高低即時微調**、**自訂上方 7 格工具列次序** 同 **App 內一鍵更新**。
 
@@ -17,6 +17,6 @@
 - **App 內一鍵更新**：預設連接 `https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/version.json`（自動防快取）
 
 ## 安裝與更新
-1. 下載最新 APK：[CangVoiceIME-1.5.0.apk](https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/CangVoiceIME-1.5.0.apk) 並安裝。
-2. 開啟「倉語輸入法」，依次完成：啟用 → 設為預設 → 允許麥克風權限。
+1. 下載最新 APK：[CangVoiceIME-1.6.1.apk](https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/CangVoiceIME-1.6.1.apk) 並安裝。
+2. 開啟「倉語輸入」，依次完成：啟用 → 設為預設 → 允許麥克風權限。
 3. 之後直接喺設定頁撳「檢查更新」即可覆蓋升級（保留全部設定、字頻與剪貼簿釘選）。
