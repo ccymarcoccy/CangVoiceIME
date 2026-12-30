@@ -1,6 +1,6 @@
 {
-  "version": "1.8.0",
-  "apkUrl": "https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/CangVoiceIME-1.8.0.apk",
-  "sizeBytes": 6352894,
-  "notes": "倉語輸入 v1.8.0：\n• 新增本機離線 N-gram 個人化配詞學習引擎（自動由倉頡、英文、語音記低前後常用配詞及語境，次數×近期權重優先排序，密碼／電郵／翻譯欄自動跳過；設定頁可開關、檢視 Top 20 及一鍵清除）\n• 簡化空格鍵左右掃切換為「倉頡 ⇄ 英文」雙模（不再經過數字盤）；需要數字／符號時按左下 ?123，再按「倉頡／ABC」準確返回原本模式"
+  "version": "1.8.1",
+  "apkUrl": "https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/CangVoiceIME-1.8.1.apk",
+  "sizeBytes": 6355434,
+  "notes": "倉語輸入 v1.8.1：\n• 修正喺句子中間輸入英文／點選其他中文位置時游標亂彈返舊位置嘅問題（新增 onUpdateSelection 實時同步游標同組字區、拖拉空格游標前先結束組字）\n• 修正退格刪空組字區、點選英文候選詞、翻譯欄同密碼欄殘留空底線組字區導致跳位嘅問題（改用原子 beginBatchEdit／endBatchEdit 清理）"
 }
