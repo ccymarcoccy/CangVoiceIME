@@ -1,6 +1,6 @@
 {
-  "version": "1.8.1",
-  "apkUrl": "https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/CangVoiceIME-1.8.1.apk",
-  "sizeBytes": 6355434,
-  "notes": "倉語輸入 v1.8.1：\n• 修正喺句子中間輸入英文／點選其他中文位置時游標亂彈返舊位置嘅問題（新增 onUpdateSelection 實時同步游標同組字區、拖拉空格游標前先結束組字）\n• 修正退格刪空組字區、點選英文候選詞、翻譯欄同密碼欄殘留空底線組字區導致跳位嘅問題（改用原子 beginBatchEdit／endBatchEdit 清理）"
+  "version": "1.9.0",
+  "apkUrl": "https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/CangVoiceIME-1.9.0.apk",
+  "sizeBytes": 6648072,
+  "notes": "倉語輸入 v1.9.0：\n• 全新深紫立體 3D 機械鍵盤 Logo（暗紫磨砂鍵帽＋發光紫 Enter＋珍珠紫空白鍵，縮細依然清晰利落）\n• 1:1 依足中英文截圖排位：頂列預設 7 粒圖示（⚙、翻譯、🎤、📋、😊、GIF、↶），底列新增純白 🌐 地球鍵（點按切倉頡／英文、長按開系統輸入法選單）、英文空白鍵顯示 QWERTY、淺灰句號鍵\n• 獨立原生 Gboard 英文 ?123／=\< ASCII 符號盤，唔再跟倉頡中文符號；倉頡保留香港全形常用符號，數字欄維持 3×4 大字盤"
 }
