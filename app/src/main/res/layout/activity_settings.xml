@@ -47,7 +47,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="v1.7.1"
+                    android:text="v1.8.0"
                     android:textColor="@color/brand_text_secondary"
                     android:textSize="12.5sp" />
             </LinearLayout>
@@ -294,6 +294,70 @@
                 android:text="聊天欄位按 Enter 直接傳送（長按分行）"
                 android:textColor="@color/brand_text_primary"
                 android:textSize="16sp" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="0.5dp"
+                android:layout_marginStart="20dp"
+                android:background="@color/brand_divider" />
+
+            <!-- On-device offline N-gram personal phrase learning switch -->
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swPersonalLearning"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="20dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="10dp"
+                android:text="個人化配詞學習（本機離線）"
+                android:textColor="@color/brand_text_primary"
+                android:textSize="16sp" />
+
+            <LinearLayout
+                android:id="@+id/rowPersonalLearningStats"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?android:attr/selectableItemBackground"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="20dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="14dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="管理常用配詞記憶"
+                        android:textColor="@color/brand_text_primary"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        android:id="@+id/tvPersonalLearningSummary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="已記住 0 組常用配詞 · 點擊檢視／清除"
+                        android:textColor="@color/brand_text_secondary"
+                        android:textSize="12.5sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="›"
+                    android:textColor="@color/brand_text_secondary"
+                    android:textSize="22sp" />
+            </LinearLayout>
         </LinearLayout>
 
         <!-- ===== Section 2: 主題與偏好設定 ===== -->
@@ -799,7 +863,7 @@
                 android:id="@+id/tvUpdateStatus"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="目前版本：v1.7.1"
+                android:text="目前版本：v1.8.0"
                 android:textColor="@color/brand_text_secondary"
                 android:textSize="13sp" />
 

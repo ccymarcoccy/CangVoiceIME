@@ -1,8 +1,10 @@
 package com.cangvoice.ime.model
 
 /**
- * The three primary keyboard modes cycled by short-swiping the spacebar.
- * Order: CANGJIE <-> ENGLISH <-> NUMBER (wrap-around).
+ * Keyboard input modes:
+ * - Spacebar left/right short-swipe toggles strictly between CANGJIE <-> ENGLISH.
+ * - NUMBER / Symbol pad is opened on demand via the ?123 button (and auto-selected
+ *   for numeric/phone input fields).
  */
 enum class InputMode(val badgeLabel: String, val displayName: String) {
     CANGJIE("倉頡", "倉頡"),
@@ -11,12 +13,12 @@ enum class InputMode(val badgeLabel: String, val displayName: String) {
 
     fun next(): InputMode = when (this) {
         CANGJIE -> ENGLISH
-        ENGLISH -> NUMBER
+        ENGLISH -> CANGJIE
         NUMBER -> CANGJIE
     }
 
     fun prev(): InputMode = when (this) {
-        CANGJIE -> NUMBER
+        CANGJIE -> ENGLISH
         ENGLISH -> CANGJIE
         NUMBER -> ENGLISH
     }

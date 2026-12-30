@@ -35,6 +35,7 @@ import com.cangvoice.ime.R
 import com.cangvoice.ime.data.CangjieCandidate
 import com.cangvoice.ime.data.CangjieDictionary
 import com.cangvoice.ime.data.EnglishDictionary
+import com.cangvoice.ime.data.PersonalPhraseLearner
 import com.cangvoice.ime.data.PrefsManager
 import com.cangvoice.ime.data.SystemClipboardWatcher
 import com.cangvoice.ime.model.InputMode
@@ -48,8 +49,8 @@ import com.cangvoice.ime.voice.VoiceDictationManager
 import com.cangvoice.ime.voice.VoiceTextFormatter
 
 /**
- * 倉語輸入 v1.7.1 — Smooth Translation-Only Toolbar Drag, Gear Settings Icon,
- * Bilingual Cantonese/English Voice Code-Switching & Gboard Experience
+ * 倉語輸入 v1.8.0 — On-Device Personal N-gram Phrase Learning,
+ * 2-Mode Spacebar Swipe (倉頡 ⇄ 英文), Bilingual Voice & Gboard Experience
  */
 class CangVoiceInputMethodService : InputMethodService(),
     SharedPreferences.OnSharedPreferenceChangeListener {
@@ -123,11 +124,17 @@ class CangVoiceInputMethodService : InputMethodService(),
 
     // State
     private var currentMode: InputMode = InputMode.CANGJIE
+    private var modeBeforeNumber: InputMode = InputMode.CANGJIE
     private var showSymbolSubpage: Boolean = false
     private var shiftState: Int = 0 // 0=lower, 1=shift, 2=caps
     private var isPasswordOrRestrictedField: Boolean = false
     private var currentVoiceLang: String = VoiceDictationManager.LANG_CANTONESE
     private var hasStreamingVoiceText: Boolean = false
+
+    private val personalLearner = PersonalPhraseLearner()
+    private var prev2Token: String? = null
+    private var prev1Token: String? = null
+    private val saveLearnerRunnable = Runnable { persistPersonalLearnerIfDirty() }
 
     private var isTranslateOpen: Boolean = false
     private val translateInputBuffer = StringBuilder()
@@ -151,6 +158,7 @@ class CangVoiceInputMethodService : InputMethodService(),
         cangjieDict = CangjieDictionary(this, prefs)
         englishDict = EnglishDictionary(this)
         punctConverter = SpokenPunctuationConverter(prefs.getPunctuationRules())
+        personalLearner.loadFromJson(prefs.loadPersonalNgramsJson())
         prefs.registerListener(this)
 
         clipboardWatcher = SystemClipboardWatcher(this, prefs) { newItem ->
@@ -374,7 +382,9 @@ class CangVoiceInputMethodService : InputMethodService(),
                 commitAllComposing()
                 showSymbolSubpage = false
                 currentMode = if (direction > 0) currentMode.next() else currentMode.prev()
-                if (!isPasswordOrRestrictedField) prefs.lastInputMode = currentMode
+                if (!isPasswordOrRestrictedField && currentMode != InputMode.NUMBER) {
+                    prefs.lastInputMode = currentMode
+                }
                 updateAutoCapitalization()
                 refreshKeyboardState(animateSpacebar = true)
             }
@@ -522,8 +532,15 @@ class CangVoiceInputMethodService : InputMethodService(),
                 shiftState = 0
                 InputMode.ENGLISH
             }
-            else -> prefs.lastInputMode
+            else -> {
+                val saved = prefs.lastInputMode
+                if (saved == InputMode.NUMBER) InputMode.CANGJIE else saved
+            }
         }
+        if (currentMode != InputMode.NUMBER) modeBeforeNumber = currentMode
+        prev2Token = null
+        prev1Token = null
+        lastCommittedChinese = ""
 
         updateEnterLabel(info)
         updateAutoCapitalization()
@@ -538,12 +555,15 @@ class CangVoiceInputMethodService : InputMethodService(),
         keyboardCanvas?.dismissPopup()
         if (voiceManager.isListening()) voiceManager.stop()
         clearComposingBuffers()
+        persistPersonalLearnerIfDirty()
     }
 
     override fun onDestroy() {
         super.onDestroy()
         mainHandler.removeCallbacks(hideQuickPasteRunnable)
         mainHandler.removeCallbacks(translateRunnable)
+        mainHandler.removeCallbacks(saveLearnerRunnable)
+        persistPersonalLearnerIfDirty()
         prefs.unregisterListener(this)
         clipboardWatcher.stop()
         voiceManager.destroy()
@@ -573,6 +593,14 @@ class CangVoiceInputMethodService : InputMethodService(),
             PrefsManager.KEY_CLIPBOARD_AUTO_SYNC,
             PrefsManager.KEY_CLIPBOARD_AUTO_EXPIRE -> mainHandler.post { clipboardPanel?.refresh() }
             PrefsManager.KEY_ENTER_SENDS_MULTILINE -> mainHandler.post { updateEnterLabel(currentInputEditorInfo) }
+            PrefsManager.KEY_PERSONAL_NGRAMS -> {
+                val raw = prefs.loadPersonalNgramsJson()
+                if (raw.isNullOrBlank()) {
+                    // Cleared from Settings UI
+                    personalLearner.clear()
+                    personalLearner.markClean()
+                }
+            }
         }
     }
 
@@ -651,9 +679,13 @@ class CangVoiceInputMethodService : InputMethodService(),
                         commitToTargetOrTranslate(word)
                     } else {
                         ic.finishComposingText()
+                        recordLearnedToken(word)
                     }
                     englishBuffer.clear()
-                    showStringCandidates(emptyList(), isCangjie = false)
+                    val nextPreds = if (prefs.personalLearningEnabled && !isPasswordOrRestrictedField && !isTranslateOpen) {
+                        personalLearner.predict(prev2Token, prev1Token, maxResults = 6)
+                    } else emptyList()
+                    showStringCandidates(nextPreds, isCangjie = false)
                 }
                 commitToTargetOrTranslate(" ")
                 if (!isTranslateOpen) updateAutoCapitalization()
@@ -779,6 +811,7 @@ class CangVoiceInputMethodService : InputMethodService(),
             ic.commitText(candidate.text, 1)
         }
         cangjieDict.recordSelection(candidate.text)
+        recordLearnedToken(candidate.text)
         lastCommittedChinese = (lastCommittedChinese + candidate.text).takeLast(4)
 
         val consumed = candidate.consumedLen.coerceIn(0, cangjieBuffer.length)
@@ -802,6 +835,7 @@ class CangVoiceInputMethodService : InputMethodService(),
                 currentInputConnection?.commitText(top.text, 1)
             }
             cangjieDict.recordSelection(top.text)
+            recordLearnedToken(top.text)
             lastCommittedChinese = (lastCommittedChinese + top.text).takeLast(4)
         } else {
             currentInputConnection?.setComposingText("", 1)
@@ -813,9 +847,37 @@ class CangVoiceInputMethodService : InputMethodService(),
 
     private fun showAssociationsIfAvailable() {
         composingBadge?.visibility = View.GONE
-        val assoc = cangjieDict.getAssociations(lastCommittedChinese, maxResults = 14)
-        currentStreamCandidates = assoc.map { CangjieCandidate(it, 0, false) }
-        showStringCandidates(assoc, isCangjie = true, keepBadge = false)
+        val learned = if (prefs.personalLearningEnabled && !isPasswordOrRestrictedField && !isTranslateOpen) {
+            personalLearner.predict(prev2Token, prev1Token, maxResults = 8)
+        } else emptyList()
+        val staticAssoc = cangjieDict.getAssociations(lastCommittedChinese, maxResults = 14)
+        val merged = (learned + staticAssoc).distinct().take(14)
+        currentStreamCandidates = merged.map { CangjieCandidate(it, 0, false) }
+        showStringCandidates(merged, isCangjie = true, keepBadge = false)
+    }
+
+    private fun recordLearnedToken(token: String) {
+        if (!prefs.personalLearningEnabled || isPasswordOrRestrictedField || isTranslateOpen) return
+        val clean = token.trim()
+        if (clean.isEmpty()) return
+        if (prev1Token != null) {
+            personalLearner.recordTransition(prev2Token, prev1Token, clean)
+            scheduleLearnerPersist()
+        }
+        prev2Token = prev1Token
+        prev1Token = clean
+    }
+
+    private fun scheduleLearnerPersist() {
+        mainHandler.removeCallbacks(saveLearnerRunnable)
+        mainHandler.postDelayed(saveLearnerRunnable, 2000L)
+    }
+
+    private fun persistPersonalLearnerIfDirty() {
+        if (!personalLearner.isDirty) return
+        val json = personalLearner.serialize()
+        personalLearner.markClean()
+        prefs.savePersonalNgramsJson(json)
     }
 
     private fun showCangjieStreamCandidates(items: List<CangjieCandidate>) {
@@ -891,15 +953,20 @@ class CangVoiceInputMethodService : InputMethodService(),
                 setOnClickListener {
                     vibrate(false)
                     if (isCangjie) {
-                        currentInputConnection?.commitText(word, 1)
+                        commitToTargetOrTranslate(word)
                         cangjieDict.recordSelection(word)
+                        recordLearnedToken(word)
                         lastCommittedChinese = (lastCommittedChinese + word).takeLast(4)
                         showAssociationsIfAvailable()
                     } else {
-                        currentInputConnection?.commitText("$word ", 1)
+                        commitToTargetOrTranslate("$word ")
+                        recordLearnedToken(word)
                         englishBuffer.clear()
-                        showStringCandidates(emptyList(), isCangjie = false)
-                        updateAutoCapitalization()
+                        val nextPreds = if (prefs.personalLearningEnabled && !isPasswordOrRestrictedField && !isTranslateOpen) {
+                            personalLearner.predict(prev2Token, prev1Token, maxResults = 6)
+                        } else emptyList()
+                        showStringCandidates(nextPreds, isCangjie = false)
+                        if (!isTranslateOpen) updateAutoCapitalization()
                     }
                 }
             }
@@ -1399,7 +1466,11 @@ class CangVoiceInputMethodService : InputMethodService(),
         keyboardCanvas?.setState(currentMode, showSymbolSubpage, shiftState)
 
         // Update bottom row labels matching exact mode
-        btnMode123?.text = if (currentMode == InputMode.NUMBER) "倉頡" else "?123"
+        btnMode123?.text = if (currentMode == InputMode.NUMBER) {
+            if (modeBeforeNumber == InputMode.ENGLISH) "ABC" else "倉頡"
+        } else {
+            "?123"
+        }
         tvEmojiCommaChar?.text = if (currentMode == InputMode.CANGJIE) "，" else ","
         btnPeriodKey?.text = if (currentMode == InputMode.CANGJIE) "。" else "."
 

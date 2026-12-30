@@ -91,6 +91,13 @@ class SettingsActivity : AppCompatActivity() {
         binding.swEnterSend.setOnCheckedChangeListener { _, isChecked ->
             prefs.enterSendsInMultiline = isChecked
         }
+        binding.swPersonalLearning.isChecked = prefs.personalLearningEnabled
+        binding.swPersonalLearning.setOnCheckedChangeListener { _, isChecked ->
+            prefs.personalLearningEnabled = isChecked
+        }
+        binding.rowPersonalLearningStats.setOnClickListener {
+            showPersonalLearningDialog()
+        }
 
         binding.swNumberRow.isChecked = prefs.showNumberRow
         binding.swNumberRow.setOnCheckedChangeListener { _, isChecked ->
@@ -222,6 +229,44 @@ class SettingsActivity : AppCompatActivity() {
             "cmn-Hant-TW" -> "固定國語（繁體）"
             else -> "跟隨模式（倉頡＝粵語 / EN＝英文）"
         }
+
+        val learner = com.cangvoice.ime.data.PersonalPhraseLearner().apply {
+            loadFromJson(prefs.loadPersonalNgramsJson())
+        }
+        binding.tvPersonalLearningSummary.text =
+            "已記住 ${learner.totalPairCount()} 組常用配詞 · 點擊檢視／清除"
+    }
+
+    private fun showPersonalLearningDialog() {
+        val learner = com.cangvoice.ime.data.PersonalPhraseLearner().apply {
+            loadFromJson(prefs.loadPersonalNgramsJson())
+        }
+        val pairs = learner.topPairs(20)
+        val message = if (pairs.isEmpty()) {
+            "暫時未有個人學習紀錄。\n\n平時用倉頡、英文或語音打字後，系統會喺本機自動記低你常用嘅前後配詞（唔會上傳，密碼／電郵欄自動跳過）。"
+        } else {
+            pairs.joinToString("\n") { p ->
+                val tag = if (p.isTrigram) " [語境]" else ""
+                "• ${p.context}  →  ${p.next}（×${p.count}）$tag"
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle("常用配詞記憶（本機離線）")
+            .setMessage(message)
+            .setPositiveButton("確定", null)
+            .setNeutralButton("清除紀錄") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setTitle("確定清除個人學習紀錄？")
+                    .setMessage("只會清除配詞記憶，唔會影響設定、剪貼簿同標點規則。")
+                    .setPositiveButton("清除") { _, _ ->
+                        prefs.clearPersonalNgrams()
+                        refreshSummaries()
+                        Toast.makeText(this, "已清除個人學習紀錄", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("取消", null)
+                    .show()
+            }
+            .show()
     }
 
     private fun showVoiceDefaultLangDialog() {

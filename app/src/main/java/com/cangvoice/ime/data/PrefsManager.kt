@@ -188,6 +188,20 @@ class PrefsManager(context: Context) {
         prefs.edit().putString(KEY_CHAR_FREQ, json.toString()).apply()
     }
 
+    var personalLearningEnabled: Boolean
+        get() = prefs.getBoolean(KEY_PERSONAL_LEARNING_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_PERSONAL_LEARNING_ENABLED, value).apply()
+
+    fun loadPersonalNgramsJson(): String? = prefs.getString(KEY_PERSONAL_NGRAMS, null)
+
+    fun savePersonalNgramsJson(json: String) {
+        prefs.edit().putString(KEY_PERSONAL_NGRAMS, json).apply()
+    }
+
+    fun clearPersonalNgrams() {
+        prefs.edit().remove(KEY_PERSONAL_NGRAMS).apply()
+    }
+
     fun registerListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
         prefs.registerOnSharedPreferenceChangeListener(listener)
     }
@@ -222,6 +236,8 @@ class PrefsManager(context: Context) {
         const val KEY_ENTER_SENDS_MULTILINE = "enter_sends_in_multiline"
         const val KEY_TRANSLATE_SRC = "translate_source_lang"
         const val KEY_TRANSLATE_TGT = "translate_target_lang"
+        const val KEY_PERSONAL_LEARNING_ENABLED = "personal_learning_enabled"
+        const val KEY_PERSONAL_NGRAMS = "personal_ngrams_json"
         const val DEFAULT_UPDATE_FEED_URL =
             "https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/version.json"
         const val KEY_PUNCT_RULES = "punctuation_rules"
