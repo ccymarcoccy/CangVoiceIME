@@ -1,6 +1,6 @@
 {
-  "version": "1.7.1",
-  "apkUrl": "https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/CangVoiceIME-1.7.1.apk",
-  "sizeBytes": 6340506,
-  "notes": "倉語輸入 v1.7.1：\n• 修正頂位工具列長按拖曳排次序（改用純 translationX 平滑滑動換位，拖曳期間不再中斷）\n• 設定按鈕改回清晰齒輪圖示（⚙），縮小 8 圖示間距及「貼上」晶片寬度，防止擠出畫面\n• 升級中英粵雙語語音辨識（Android 14+ 官方自動語言偵測＋快速切換、Android 13 或以下相容多語提示及雲端模型），粵語夾英文／英文講中文都順暢識別"
+  "version": "1.8.0",
+  "apkUrl": "https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/CangVoiceIME-1.8.0.apk",
+  "sizeBytes": 6352894,
+  "notes": "倉語輸入 v1.8.0：\n• 新增本機離線 N-gram 個人化配詞學習引擎（自動由倉頡、英文、語音記低前後常用配詞及語境，次數×近期權重優先排序，密碼／電郵／翻譯欄自動跳過；設定頁可開關、檢視 Top 20 及一鍵清除）\n• 簡化空格鍵左右掃切換為「倉頡 ⇄ 英文」雙模（不再經過數字盤）；需要數字／符號時按左下 ?123，再按「倉頡／ABC」準確返回原本模式"
 }
