@@ -209,7 +209,7 @@ class SettingsActivity : AppCompatActivity() {
             setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.brand_text_secondary))
         }
         val etUrl = EditText(this).apply {
-            this.hint = "https://api.github.com/repos/擁有者/Repo/releases/latest"
+            this.hint = "https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/version.json"
             setText(prefs.updateFeedUrl)
             isSingleLine = false
             maxLines = 3

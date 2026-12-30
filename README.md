@@ -22,10 +22,10 @@
   - 高度 `75%–140%`、按鍵字體大細 `80%–135%`、闊度 `80%–100%`（靠左／置中／靠右）、底部高低偏移 `0–80 dp`
 - **數字模式**：3×4 大數字九宮格＋常用加減乘除＋一鍵切換完整標點符號頁
 - **Emoji 與 Stickers**：內建 Google 原生 Noto Color Emoji 面板（分類＋最近使用），附一鍵切換至 Gboard 搵 Stickers / GIF 捷徑
-- **App 內一鍵更新**：預設指向本 Repo GitHub Releases，開啟設定頁或按「檢查更新」即可下載並覆蓋更新
+- **App 內一鍵更新**：預設連接 `https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/version.json`，開啟設定頁或按「檢查更新」即可直接下載並覆蓋更新（免登入）
 
 ## 安裝與更新
-1. 前往 [Releases](https://github.com/ccymarcoccy/CangVoiceIME/releases/latest) 下載最新 `CangVoiceIME-*.apk` 並安裝。
+1. 下載最新 APK：[CangVoiceIME-1.2.1.apk](https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/CangVoiceIME-1.2.1.apk) 並安裝。
 2. 開啟「倉語輸入」App，依次完成：啟用輸入法 → 設為預設 → 允許麥克風權限。
 3. 之後只需於設定頁撳「檢查更新」即可直接下載並覆蓋升級（保留全部設定、字頻與剪貼簿釘選）。
 

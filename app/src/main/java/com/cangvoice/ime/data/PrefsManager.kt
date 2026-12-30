@@ -156,7 +156,7 @@ class PrefsManager(context: Context) {
         const val KEY_UPDATE_FEED_URL = "update_feed_url"
         const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
         const val DEFAULT_UPDATE_FEED_URL =
-            "https://api.github.com/repos/ccymarcoccy/CangVoiceIME/releases/latest"
+            "https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/version.json"
         const val KEY_PUNCT_RULES = "punctuation_rules"
         const val KEY_RECENT_EMOJIS = "recent_emojis"
         const val KEY_CHAR_FREQ = "char_freq"
