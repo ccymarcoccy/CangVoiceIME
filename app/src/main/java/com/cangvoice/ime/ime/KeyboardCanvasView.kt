@@ -235,10 +235,10 @@ class KeyboardCanvasView @JvmOverloads constructor(
 
         val rows = buildRows()
         val rowCount = rows.size
-        val hGap = 4f * density
-        val vGap = 5f * density
+        val hGap = 4.5f * density
+        val vGap = 7f * density
         val padH = 4f * density
-        val padV = 4f * density
+        val padV = 5f * density
 
         val hasCompactTopRow = showNumberRow && mode != InputMode.NUMBER
         val rowWeights = rows.mapIndexed { idx, _ ->
@@ -268,7 +268,7 @@ class KeyboardCanvasView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         shadowPaint.color = palette.shadow
-        val corner = 7f * density
+        val corner = 8.5f * density
         val isNumpad = mode == InputMode.NUMBER && !showSymbolSubpage
 
         for (item in laidOutKeys) {
@@ -287,14 +287,21 @@ class KeyboardCanvasView @JvmOverloads constructor(
                     if (isPressed) palette.specialPressed else palette.specialBg
             }
 
+            // Full pill radius on Gboard numpad special keys / Shift / Backspace; 8.5dp on letter keys
+            val keyCorner = if (isNumpad && def.kind == KeyKind.NORMAL) {
+                (r.height() * 0.42f).coerceAtMost(24f * density)
+            } else {
+                corner
+            }
+
             if (palette.shadow != 0) {
                 canvas.drawRoundRect(
-                    r.left, r.top + 1.5f * density, r.right, r.bottom + 1.5f * density,
-                    corner, corner, shadowPaint
+                    r.left, r.top + 1.1f * density, r.right, r.bottom + 1.1f * density,
+                    keyCorner, keyCorner, shadowPaint
                 )
             }
             keyPaint.color = bgColor
-            canvas.drawRoundRect(r, corner, corner, keyPaint)
+            canvas.drawRoundRect(r, keyCorner, keyCorner, keyPaint)
 
             mainTextPaint.color = if (def.kind == KeyKind.SHIFT && shiftState > 0) {
                 palette.accentText
@@ -434,7 +441,10 @@ class KeyboardCanvasView @JvmOverloads constructor(
         popupText?.apply {
             text = key.def.label
             setTextColor(palette.keyText)
-            setBackgroundColor(palette.popupBg)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(palette.popupBg)
+                cornerRadius = 14f * density
+            }
         }
         val loc = IntArray(2)
         getLocationInWindow(loc)

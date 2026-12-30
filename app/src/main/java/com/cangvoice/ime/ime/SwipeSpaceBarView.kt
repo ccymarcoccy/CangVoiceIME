@@ -187,7 +187,7 @@ class SwipeSpaceBarView @JvmOverloads constructor(
         super.onDraw(canvas)
         val padH = 3f * density
         val padV = 4f * density
-        val corner = 8f * density
+        val corner = 8.5f * density
 
         val keyColor = when {
             isCursorMode -> palette.pillBg
@@ -197,8 +197,10 @@ class SwipeSpaceBarView @JvmOverloads constructor(
         shadowPaint.color = palette.shadow
         bgPaint.color = keyColor
 
-        rect.set(padH, padV + 1.5f * density, width - padH, height - padV + 1.5f * density)
-        canvas.drawRoundRect(rect, corner, corner, shadowPaint)
+        if (palette.shadow != 0) {
+            rect.set(padH, padV + 1.1f * density, width - padH, height - padV + 1.1f * density)
+            canvas.drawRoundRect(rect, corner, corner, shadowPaint)
+        }
 
         rect.set(padH, padV, width - padH, height - padV)
         canvas.drawRoundRect(rect, corner, corner, bgPaint)

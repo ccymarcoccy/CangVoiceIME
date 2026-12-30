@@ -34,14 +34,16 @@ import com.cangvoice.ime.data.SystemClipboardWatcher
 import com.cangvoice.ime.model.InputMode
 import com.cangvoice.ime.model.KeycapLayout
 import com.cangvoice.ime.model.PunctuationRule
+import com.cangvoice.ime.model.ToolbarConfigLogic
 import com.cangvoice.ime.ui.SettingsActivity
 import com.cangvoice.ime.voice.SpokenPunctuationConverter
 import com.cangvoice.ime.voice.VoiceDictationManager
 
 /**
- * 倉語輸入 (CangVoice IME) v1.1.0
+ * 倉語輸入 (CangVoice IME) v1.4.0 — Gboard Material You Redesign
  * - Spacebar short-swipe left/right cycles: 倉頡 <-> 英文 <-> 數字
  * - Spacebar long-press 500ms + drag moves cursor smoothly
+ * - User-reorderable top toolbar shortcuts + pinned Gboard-style Mic button
  * - Dedicated Mic button runs continuous Google SpeechRecognizer with real-time
  *   Cantonese/English spoken punctuation conversion and one-tap revert
  * - Gboard-style auto-sync Clipboard panel + one-tap quick-paste suggestion chip
@@ -79,6 +81,7 @@ class CangVoiceInputMethodService : InputMethodService(),
     private var candidateScroll: HorizontalScrollView? = null
     private var candidateContainer: LinearLayout? = null
     private var quickActionsBar: LinearLayout? = null
+    private var toolbarIconsContainer: LinearLayout? = null
     private var btnMic: ImageButton? = null
     private var btnQuickPaste: TextView? = null
     private var btnRevertVoice: TextView? = null
@@ -183,6 +186,7 @@ class CangVoiceInputMethodService : InputMethodService(),
         candidateScroll = view.findViewById(R.id.candidateScroll)
         candidateContainer = view.findViewById(R.id.candidateContainer)
         quickActionsBar = view.findViewById(R.id.quickActionsBar)
+        toolbarIconsContainer = view.findViewById(R.id.toolbarIconsContainer)
         btnMic = view.findViewById(R.id.btnMic)
         btnQuickPaste = view.findViewById(R.id.btnQuickPaste)
         btnRevertVoice = view.findViewById(R.id.btnRevertVoice)
@@ -194,16 +198,16 @@ class CangVoiceInputMethodService : InputMethodService(),
         btnVoiceRevertOverlay = view.findViewById(R.id.btnVoiceRevertOverlay)
         btnVoiceLangToggle = view.findViewById(R.id.btnVoiceLangToggle)
 
-        // Rounded badges & controls
-        applyRoundedBg(view.findViewById(R.id.btnEmojiBottom), R.color.kb_key_special_bg, 7f)
-        applyRoundedBg(btnEnter, R.color.kb_key_accent_bg, 7f)
-        applyRoundedBg(composingBadge, R.color.kb_space_pill, 12f)
-        applyRoundedBg(btnQuickPaste, R.color.kb_space_pill, 12f)
-        applyRoundedBg(btnRevertVoice, R.color.kb_chip_bg, 12f)
-        applyRoundedBg(btnVoiceRevertOverlay, R.color.kb_chip_bg, 8f)
-        applyRoundedBg(btnVoiceLangToggle, R.color.kb_chip_bg, 12f)
-        applyRoundedBg(view.findViewById(R.id.btnVoiceBackspace), R.color.kb_key_special_bg, 8f)
-        applyRoundedBg(view.findViewById(R.id.btnVoiceDone), R.color.kb_key_accent_bg, 8f)
+        // Gboard-style pill bottom buttons & chips
+        applyRoundedBg(view.findViewById(R.id.btnEmojiBottom), R.color.kb_key_special_bg, 21f)
+        applyRoundedBg(btnEnter, R.color.kb_key_accent_bg, 21f)
+        applyRoundedBg(composingBadge, R.color.kb_space_pill, 14f)
+        applyRoundedBg(btnQuickPaste, R.color.kb_space_pill, 14f)
+        applyRoundedBg(btnRevertVoice, R.color.kb_chip_bg, 14f)
+        applyRoundedBg(btnVoiceRevertOverlay, R.color.kb_chip_bg, 14f)
+        applyRoundedBg(btnVoiceLangToggle, R.color.kb_chip_bg, 14f)
+        applyRoundedBg(view.findViewById(R.id.btnVoiceBackspace), R.color.kb_key_special_bg, 20f)
+        applyRoundedBg(view.findViewById(R.id.btnVoiceDone), R.color.kb_key_accent_bg, 20f)
         applyRoundedBg(view.findViewById(R.id.voicePulseDot), R.color.kb_voice_active, 5f)
 
         keyboardCanvas?.listener = object : KeyboardCanvasView.Listener {
@@ -268,17 +272,9 @@ class CangVoiceInputMethodService : InputMethodService(),
             override fun onCloseResizePanel() = showKeyboardArea()
         }
 
-        // Toolbar buttons
-        view.findViewById<ImageButton>(R.id.btnSettings).setOnClickListener {
-            val intent = Intent(this, SettingsActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            startActivity(intent)
-        }
-        view.findViewById<ImageButton>(R.id.btnClipboardTop).setOnClickListener { toggleClipboardPanel() }
-        view.findViewById<ImageButton>(R.id.btnResizeTop).setOnClickListener { toggleResizePanel() }
+        // Dynamic user-ordered top toolbar icons
+        rebuildToolbarIcons()
         view.findViewById<ImageButton>(R.id.btnEmojiBottom).setOnClickListener { toggleEmojiPanel() }
-        view.findViewById<ImageButton>(R.id.btnStickersTop).setOnClickListener { switchToGboardForStickers() }
 
         btnQuickPaste?.setOnClickListener {
             val clip = quickPasteText ?: return@setOnClickListener
@@ -407,6 +403,9 @@ class CangVoiceInputMethodService : InputMethodService(),
             PrefsManager.KEY_KEYCAP_LAYOUT,
             PrefsManager.KEY_SHOW_NUMBER_ROW -> mainHandler.post {
                 refreshKeyboardState()
+            }
+            PrefsManager.KEY_TOOLBAR_CONFIG -> mainHandler.post {
+                rebuildToolbarIcons()
             }
             PrefsManager.KEY_CJ_VERSION -> Thread {
                 cangjieDict.ensureLoaded(prefs.cangjieVersion)
@@ -623,6 +622,16 @@ class CangVoiceInputMethodService : InputMethodService(),
         val d = resources.displayMetrics.density
         val palette = KeyboardPalette.resolve(this, KeyboardTheme.fromId(prefs.keyboardThemeId))
         items.forEachIndexed { idx, word ->
+            if (idx > 0) {
+                val sep = View(this).apply {
+                    setBackgroundColor(palette.divider)
+                    layoutParams = LinearLayout.LayoutParams(
+                        (0.75f * d).toInt().coerceAtLeast(1),
+                        (18 * d).toInt()
+                    )
+                }
+                container.addView(sep)
+            }
             val tv = TextView(this).apply {
                 text = word
                 textSize = if (isCangjie) 18f else 15.5f
@@ -936,6 +945,53 @@ class CangVoiceInputMethodService : InputMethodService(),
         swipeSpaceBar?.setLabelOverride(badgeOverride)
     }
 
+    private fun rebuildToolbarIcons() {
+        val container = toolbarIconsContainer ?: return
+        container.removeAllViews()
+        val p = KeyboardPalette.resolve(this, KeyboardTheme.fromId(prefs.keyboardThemeId))
+        val d = resources.displayMetrics.density
+        val sizePx = (38 * d).toInt()
+        val padPx = (8 * d).toInt()
+
+        val items = prefs.getToolbarItems().filter { it.visible }
+        for (item in items) {
+            val iconRes = when (item.id) {
+                ToolbarConfigLogic.ID_SETTINGS -> R.drawable.ic_settings
+                ToolbarConfigLogic.ID_CLIPBOARD -> R.drawable.ic_clipboard
+                ToolbarConfigLogic.ID_RESIZE -> R.drawable.ic_resize
+                ToolbarConfigLogic.ID_STICKERS -> R.drawable.ic_stickers
+                ToolbarConfigLogic.ID_EMOJI -> R.drawable.ic_emoji
+                else -> continue
+            }
+            val btn = ImageButton(this).apply {
+                setImageResource(iconRes)
+                setColorFilter(p.iconTint)
+                setPadding(padPx, padPx, padPx, padPx)
+                scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+                contentDescription = item.label
+                val outValue = android.util.TypedValue()
+                context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, outValue, true)
+                setBackgroundResource(outValue.resourceId)
+                layoutParams = LinearLayout.LayoutParams(sizePx, sizePx)
+                setOnClickListener {
+                    vibrate(false)
+                    when (item.id) {
+                        ToolbarConfigLogic.ID_SETTINGS -> {
+                            startActivity(Intent(this@CangVoiceInputMethodService, SettingsActivity::class.java).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            })
+                        }
+                        ToolbarConfigLogic.ID_CLIPBOARD -> toggleClipboardPanel()
+                        ToolbarConfigLogic.ID_RESIZE -> toggleResizePanel()
+                        ToolbarConfigLogic.ID_STICKERS -> switchToGboardForStickers()
+                        ToolbarConfigLogic.ID_EMOJI -> toggleEmojiPanel()
+                    }
+                }
+            }
+            container.addView(btn)
+        }
+    }
+
     private fun applyThemePalette() {
         val theme = KeyboardTheme.fromId(prefs.keyboardThemeId)
         val p = KeyboardPalette.resolve(this, theme)
@@ -954,42 +1010,39 @@ class CangVoiceInputMethodService : InputMethodService(),
         keyboardCanvas?.applyPalette(p)
         swipeSpaceBar?.applyPalette(p)
 
-        // Toolbar icon tints
-        listOf(
-            R.id.btnSettings,
-            R.id.btnClipboardTop,
-            R.id.btnResizeTop,
-            R.id.btnStickersTop
-        ).forEach { id ->
-            root?.findViewById<ImageButton>(id)?.setColorFilter(p.iconTint)
+        // Rebuild / re-tint dynamic toolbar icons
+        toolbarIconsContainer?.let { tc ->
+            for (i in 0 until tc.childCount) {
+                (tc.getChildAt(i) as? ImageButton)?.setColorFilter(p.iconTint)
+            }
         }
         btnMic?.setColorFilter(if (voiceManager.isListening()) p.voiceActive else p.iconTint)
 
-        // Rounded colored buttons & badges
-        applyColorRoundedBg(root?.findViewById(R.id.btnEmojiBottom), p.specialBg, 7f)
+        // Gboard-style full pill bottom buttons & chips
+        applyColorRoundedBg(root?.findViewById(R.id.btnEmojiBottom), p.specialBg, 21f)
         root?.findViewById<ImageButton>(R.id.btnEmojiBottom)?.setColorFilter(p.keyText)
-        applyColorRoundedBg(btnEnter, p.accentBg, 7f)
+        applyColorRoundedBg(btnEnter, p.accentBg, 21f)
         btnEnter?.setTextColor(p.accentText)
 
-        applyColorRoundedBg(composingBadge, p.pillBg, 12f)
+        applyColorRoundedBg(composingBadge, p.pillBg, 14f)
         composingBadge?.setTextColor(p.pillText)
 
-        applyColorRoundedBg(btnQuickPaste, p.pillBg, 12f)
+        applyColorRoundedBg(btnQuickPaste, p.pillBg, 14f)
         btnQuickPaste?.setTextColor(p.pillText)
 
-        applyColorRoundedBg(btnRevertVoice, p.chipBg, 12f)
+        applyColorRoundedBg(btnRevertVoice, p.chipBg, 14f)
         btnRevertVoice?.setTextColor(p.chipText)
 
-        applyColorRoundedBg(btnVoiceRevertOverlay, p.chipBg, 8f)
+        applyColorRoundedBg(btnVoiceRevertOverlay, p.chipBg, 14f)
         btnVoiceRevertOverlay?.setTextColor(p.chipText)
 
-        applyColorRoundedBg(btnVoiceLangToggle, p.chipBg, 12f)
+        applyColorRoundedBg(btnVoiceLangToggle, p.chipBg, 14f)
         btnVoiceLangToggle?.setTextColor(p.chipText)
 
-        applyColorRoundedBg(root?.findViewById(R.id.btnVoiceBackspace), p.specialBg, 8f)
+        applyColorRoundedBg(root?.findViewById(R.id.btnVoiceBackspace), p.specialBg, 20f)
         root?.findViewById<TextView>(R.id.btnVoiceBackspace)?.setTextColor(p.keyText)
 
-        applyColorRoundedBg(root?.findViewById(R.id.btnVoiceDone), p.accentBg, 8f)
+        applyColorRoundedBg(root?.findViewById(R.id.btnVoiceDone), p.accentBg, 20f)
         root?.findViewById<TextView>(R.id.btnVoiceDone)?.setTextColor(p.accentText)
 
         applyColorRoundedBg(root?.findViewById(R.id.voicePulseDot), p.voiceActive, 5f)

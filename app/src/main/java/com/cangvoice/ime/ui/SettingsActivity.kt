@@ -4,8 +4,10 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.provider.Settings
+import android.view.Gravity
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -20,8 +22,13 @@ import androidx.core.content.ContextCompat
 import com.cangvoice.ime.R
 import com.cangvoice.ime.data.PrefsManager
 import com.cangvoice.ime.databinding.ActivitySettingsBinding
+import com.cangvoice.ime.ime.KeyboardTheme
+import com.cangvoice.ime.model.KeycapLayout
+import com.cangvoice.ime.model.ToolbarConfigLogic
+import com.cangvoice.ime.model.ToolbarItemState
 import com.cangvoice.ime.update.AppUpdater
 import com.cangvoice.ime.update.UpdateRelease
+import com.google.android.material.materialswitch.MaterialSwitch
 import java.io.File
 
 class SettingsActivity : AppCompatActivity() {
@@ -34,9 +41,9 @@ class SettingsActivity : AppCompatActivity() {
 
     private val currentVersionName: String by lazy {
         try {
-            packageManager.getPackageInfo(packageName, 0).versionName ?: "1.2.0"
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "1.4.0"
         } catch (_: Exception) {
-            "1.2.0"
+            "1.4.0"
         }
     }
 
@@ -69,9 +76,35 @@ class SettingsActivity : AppCompatActivity() {
             micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
 
-        // Sizing & position sliders
-        syncSizingViews()
+        // Gboard-style picker rows
+        binding.rowCangjieVersion.setOnClickListener { showCangjieVersionDialog() }
+        binding.rowKeycapLayout.setOnClickListener { showKeycapLayoutDialog() }
+        binding.rowTheme.setOnClickListener { showThemeDialog() }
+        binding.rowToolbarOrder.setOnClickListener { showToolbarOrderDialog() }
 
+        // Switches
+        binding.swAutoCap.isChecked = prefs.autoCapEnglish
+        binding.swAutoCap.setOnCheckedChangeListener { _, isChecked ->
+            prefs.autoCapEnglish = isChecked
+        }
+
+        binding.swNumberRow.isChecked = prefs.showNumberRow
+        binding.swNumberRow.setOnCheckedChangeListener { _, isChecked ->
+            prefs.showNumberRow = isChecked
+        }
+
+        binding.swClipboardSync.isChecked = prefs.clipboardAutoSync
+        binding.swClipboardSync.setOnCheckedChangeListener { _, isChecked ->
+            prefs.clipboardAutoSync = isChecked
+        }
+
+        binding.swClipboardExpire.isChecked = prefs.clipboardAutoExpire
+        binding.swClipboardExpire.setOnCheckedChangeListener { _, isChecked ->
+            prefs.clipboardAutoExpire = isChecked
+        }
+
+        // Sizing & haptic sliders
+        syncSizingViews()
         binding.btnResetSizing.setOnClickListener {
             prefs.keyboardHeightPercent = 100
             prefs.keyFontScalePercent = 100
@@ -84,22 +117,19 @@ class SettingsActivity : AppCompatActivity() {
 
         binding.sbHeight.setOnSeekBarChangeListener(simpleSeek { progress, fromUser ->
             val pct = 75 + progress
-            binding.tvHeightLabel.text = "鍵盤高度：$pct%"
+            binding.tvHeightLabel.text = "高度：$pct%"
             if (fromUser) prefs.keyboardHeightPercent = pct
         })
-
         binding.sbFontScale.setOnSeekBarChangeListener(simpleSeek { progress, fromUser ->
             val pct = 80 + progress
-            binding.tvFontScaleLabel.text = "按鍵字體大細：$pct%"
+            binding.tvFontScaleLabel.text = "字體大細：$pct%"
             if (fromUser) prefs.keyFontScalePercent = pct
         })
-
         binding.sbWidth.setOnSeekBarChangeListener(simpleSeek { progress, fromUser ->
             val pct = 80 + progress
-            binding.tvWidthLabel.text = "鍵盤闊度：$pct%"
+            binding.tvWidthLabel.text = "闊度：$pct%"
             if (fromUser) prefs.keyboardWidthPercent = pct
         })
-
         binding.rgAlign.setOnCheckedChangeListener { _, checkedId ->
             prefs.keyboardAlign = when (checkedId) {
                 R.id.rbAlignLeft -> 0
@@ -107,100 +137,31 @@ class SettingsActivity : AppCompatActivity() {
                 else -> 1
             }
         }
-
         binding.sbBottomLift.setOnSeekBarChangeListener(simpleSeek { progress, fromUser ->
             binding.tvBottomLiftLabel.text = "底部高低偏移：$progress dp"
             if (fromUser) prefs.bottomPaddingDp = progress
         })
-
-        // Clipboard auto-sync settings
-        binding.swClipboardSync.isChecked = prefs.clipboardAutoSync
-        binding.swClipboardSync.setOnCheckedChangeListener { _, isChecked ->
-            prefs.clipboardAutoSync = isChecked
-        }
-
-        binding.swClipboardExpire.isChecked = prefs.clipboardAutoExpire
-        binding.swClipboardExpire.setOnCheckedChangeListener { _, isChecked ->
-            prefs.clipboardAutoExpire = isChecked
-        }
-
-        // Theme selector
-        when (prefs.keyboardThemeId) {
-            "purple" -> binding.rbThemePurple.isChecked = true
-            "oled" -> binding.rbThemeOled.isChecked = true
-            "mint" -> binding.rbThemeMint.isChecked = true
-            "sakura" -> binding.rbThemeSakura.isChecked = true
-            else -> binding.rbThemeSystem.isChecked = true
-        }
-        binding.rgTheme.setOnCheckedChangeListener { _, checkedId ->
-            prefs.keyboardThemeId = when (checkedId) {
-                R.id.rbThemePurple -> "purple"
-                R.id.rbThemeOled -> "oled"
-                R.id.rbThemeMint -> "mint"
-                R.id.rbThemeSakura -> "sakura"
-                else -> "system"
-            }
-        }
-
-        // Cangjie keycap layout selector
-        when (prefs.keycapLayoutId) {
-            "english_primary" -> binding.rbLayoutEnglishPrimary.isChecked = true
-            "radical_only" -> binding.rbLayoutRadicalOnly.isChecked = true
-            else -> binding.rbLayoutRadicalPrimary.isChecked = true
-        }
-        binding.rgKeycapLayout.setOnCheckedChangeListener { _, checkedId ->
-            prefs.keycapLayoutId = when (checkedId) {
-                R.id.rbLayoutEnglishPrimary -> "english_primary"
-                R.id.rbLayoutRadicalOnly -> "radical_only"
-                else -> "radical_primary"
-            }
-        }
-
-        // Optional top 1–0 number row
-        binding.swNumberRow.isChecked = prefs.showNumberRow
-        binding.swNumberRow.setOnCheckedChangeListener { _, isChecked ->
-            prefs.showNumberRow = isChecked
-        }
-
-        // Cangjie 3 vs 5
-        if (prefs.cangjieVersion == 5) {
-            binding.rbCj5.isChecked = true
-        } else {
-            binding.rbCj3.isChecked = true
-        }
-        binding.rgCangjieVersion.setOnCheckedChangeListener { _, checkedId ->
-            prefs.cangjieVersion = if (checkedId == R.id.rbCj5) 5 else 3
-        }
-
-        // Haptic slider (0..100)
         binding.sbHaptic.progress = prefs.hapticStrength
-        binding.tvHapticLabel.text = "震動強度：${prefs.hapticStrength}%"
+        binding.tvHapticLabel.text = "按鍵震動強度：${prefs.hapticStrength}%"
         binding.sbHaptic.setOnSeekBarChangeListener(simpleSeek { progress, fromUser ->
-            binding.tvHapticLabel.text = "震動強度：$progress%"
+            binding.tvHapticLabel.text = "按鍵震動強度：$progress%"
             if (fromUser) prefs.hapticStrength = progress
         })
 
-        // Auto-cap English
-        binding.swAutoCap.isChecked = prefs.autoCapEnglish
-        binding.swAutoCap.setOnCheckedChangeListener { _, isChecked ->
-            prefs.autoCapEnglish = isChecked
-        }
-
+        // Voice rules
         binding.cardPunctuationRules.setOnClickListener {
             startActivity(Intent(this, PunctuationRulesActivity::class.java))
         }
 
-        // In-app one-tap updater
+        // In-app updater
         binding.swAutoCheckUpdate.isChecked = prefs.autoCheckUpdates
         binding.swAutoCheckUpdate.setOnCheckedChangeListener { _, isChecked ->
             prefs.autoCheckUpdates = isChecked
         }
-        binding.btnCheckUpdate.setOnClickListener {
-            performUpdateCheck(silent = false)
-        }
-        binding.btnConfigUpdateUrl.setOnClickListener {
-            showUpdateUrlDialog()
-        }
+        binding.btnCheckUpdate.setOnClickListener { performUpdateCheck(silent = false) }
+        binding.btnConfigUpdateUrl.setOnClickListener { showUpdateUrlDialog() }
+
+        refreshSummaries()
         refreshUpdateStatusLabel()
     }
 
@@ -208,11 +169,8 @@ class SettingsActivity : AppCompatActivity() {
         super.onResume()
         refreshSetupStatus()
         syncSizingViews()
-        val rules = prefs.getPunctuationRules()
-        val activeCount = rules.count { it.enabled }
-        binding.tvRulesSummary.text = "目前啟用 $activeCount / ${rules.size} 條規則（撳入去可新增／修改同即場測試）"
+        refreshSummaries()
 
-        // If user just returned from granting "Install unknown apps", resume installing
         val pending = pendingDownloadedApk
         if (pending != null && pending.exists() && packageManager.canRequestPackageInstalls()) {
             pendingDownloadedApk = null
@@ -225,12 +183,182 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
+    private fun refreshSummaries() {
+        binding.tvCjVersionSummary.text = if (prefs.cangjieVersion == 5) "倉頡五代" else "倉頡三代（預設）"
+        binding.tvKeycapSummary.text = KeycapLayout.fromId(prefs.keycapLayoutId).displayName
+        binding.tvThemeSummary.text = KeyboardTheme.fromId(prefs.keyboardThemeId).displayName
+
+        val visibleLabels = prefs.getToolbarItems().filter { it.visible }.map {
+            it.label.substringBefore("（")
+        }
+        binding.tvToolbarSummary.text = if (visibleLabels.isEmpty()) {
+            "全部隱藏（只保留右側咪掣）"
+        } else {
+            visibleLabels.joinToString(" · ")
+        }
+
+        val rules = prefs.getPunctuationRules()
+        val activeCount = rules.count { it.enabled }
+        binding.tvRulesSummary.text = "目前啟用 $activeCount / ${rules.size} 條規則（點擊編輯／即時測試）"
+    }
+
+    private fun showCangjieVersionDialog() {
+        val options = arrayOf("倉頡三代（預設）", "倉頡五代")
+        val checked = if (prefs.cangjieVersion == 5) 1 else 0
+        AlertDialog.Builder(this)
+            .setTitle("選擇倉頡版本")
+            .setSingleChoiceItems(options, checked) { dialog, which ->
+                prefs.cangjieVersion = if (which == 1) 5 else 3
+                refreshSummaries()
+                dialog.dismiss()
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun showKeycapLayoutDialog() {
+        val layouts = KeycapLayout.values()
+        val labels = layouts.map { it.displayName }.toTypedArray()
+        val checked = layouts.indexOfFirst { it.id == prefs.keycapLayoutId }.coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("倉頡字根鍵帽排版")
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                prefs.keycapLayoutId = layouts[which].id
+                refreshSummaries()
+                dialog.dismiss()
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun showThemeDialog() {
+        val themes = KeyboardTheme.values()
+        val labels = themes.map { it.displayName }.toTypedArray()
+        val checked = themes.indexOfFirst { it.id == prefs.keyboardThemeId }.coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("選擇主題配色")
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                prefs.keyboardThemeId = themes[which].id
+                refreshSummaries()
+                dialog.dismiss()
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun showToolbarOrderDialog() {
+        var items: List<ToolbarItemState> = prefs.getToolbarItems()
+        val d = resources.displayMetrics.density
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val p = (16 * d).toInt()
+            setPadding(p, (8 * d).toInt(), p, (4 * d).toInt())
+        }
+
+        val tip = TextView(this).apply {
+            text = "用 ▲ / ▼ 調整左側到右側次序；右側咪掣固定保留。"
+            textSize = 12.5f
+            setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.brand_text_secondary))
+            setPadding(0, 0, 0, (10 * d).toInt())
+        }
+        val listHolder = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        fun renderList() {
+            listHolder.removeAllViews()
+            items.forEachIndexed { idx, item ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, (4 * d).toInt(), 0, (4 * d).toInt())
+                }
+                val tvOrder = TextView(this).apply {
+                    text = "${idx + 1}."
+                    textSize = 13f
+                    setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.brand_primary))
+                    width = (24 * d).toInt()
+                }
+                val tvName = TextView(this).apply {
+                    text = item.label
+                    textSize = 14.5f
+                    setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.brand_text_primary))
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                val btnUp = TextView(this).apply {
+                    text = "▲"
+                    textSize = 15f
+                    gravity = Gravity.CENTER
+                    alpha = if (idx > 0) 1f else 0.25f
+                    setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.brand_primary))
+                    setPadding((8 * d).toInt(), (6 * d).toInt(), (8 * d).toInt(), (6 * d).toInt())
+                    setOnClickListener {
+                        if (idx > 0) {
+                            items = ToolbarConfigLogic.moveUp(items, idx)
+                            prefs.saveToolbarItems(items)
+                            refreshSummaries()
+                            renderList()
+                        }
+                    }
+                }
+                val btnDown = TextView(this).apply {
+                    text = "▼"
+                    textSize = 15f
+                    gravity = Gravity.CENTER
+                    alpha = if (idx < items.lastIndex) 1f else 0.25f
+                    setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.brand_primary))
+                    setPadding((8 * d).toInt(), (6 * d).toInt(), (8 * d).toInt(), (6 * d).toInt())
+                    setOnClickListener {
+                        if (idx < items.lastIndex) {
+                            items = ToolbarConfigLogic.moveDown(items, idx)
+                            prefs.saveToolbarItems(items)
+                            refreshSummaries()
+                            renderList()
+                        }
+                    }
+                }
+                val sw = MaterialSwitch(this).apply {
+                    isChecked = item.visible
+                    setOnCheckedChangeListener { _, _ ->
+                        items = ToolbarConfigLogic.toggleVisibility(items, idx)
+                        prefs.saveToolbarItems(items)
+                        refreshSummaries()
+                    }
+                }
+                row.addView(tvOrder)
+                row.addView(tvName)
+                row.addView(btnUp)
+                row.addView(btnDown)
+                row.addView(sw)
+                listHolder.addView(row)
+            }
+        }
+
+        renderList()
+        container.addView(tip)
+        container.addView(listHolder)
+
+        AlertDialog.Builder(this)
+            .setTitle("自訂上方工具列次序")
+            .setView(container)
+            .setPositiveButton("完成") { _, _ ->
+                prefs.saveToolbarItems(items)
+                refreshSummaries()
+            }
+            .setNeutralButton("重設預設") { _, _ ->
+                prefs.resetToolbarItems()
+                refreshSummaries()
+                Toast.makeText(this, "已重設工具列次序", Toast.LENGTH_SHORT).show()
+            }
+            .show()
+    }
+
     private fun refreshUpdateStatusLabel() {
         val url = prefs.updateFeedUrl
         binding.tvUpdateStatus.text = if (url.isBlank()) {
-            "目前版本：v$currentVersionName · 尚未設定更新來源網址（按「更新來源」填入）"
+            "目前版本：v$currentVersionName · 尚未設定更新來源"
         } else {
-            "目前版本：v$currentVersionName · 更新來源已設定"
+            "目前版本：v$currentVersionName · 已連接 GitHub OTA"
         }
     }
 
@@ -242,7 +370,7 @@ class SettingsActivity : AppCompatActivity() {
             setPadding(p, p, p, (4 * d).toInt())
         }
         val hint = TextView(this).apply {
-            text = "支援 GitHub Releases API（.../releases/latest）或自訂 JSON：\n{\"version\":\"1.3.0\",\"apkUrl\":\"https://...\",\"notes\":\"更新內容\"}"
+            text = "支援 GitHub Releases API 或自訂 version.json："
             textSize = 12f
             setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.brand_text_secondary))
         }
@@ -270,13 +398,9 @@ class SettingsActivity : AppCompatActivity() {
     private fun performUpdateCheck(silent: Boolean) {
         val feedUrl = prefs.updateFeedUrl
         if (feedUrl.isBlank()) {
-            if (!silent) {
-                Toast.makeText(this, "請先按「更新來源」設定網址", Toast.LENGTH_SHORT).show()
-                showUpdateUrlDialog()
-            }
+            if (!silent) showUpdateUrlDialog()
             return
         }
-
         binding.btnCheckUpdate.isEnabled = false
         binding.tvUpdateStatus.text = "目前版本：v$currentVersionName · 檢查緊更新…"
 
@@ -290,17 +414,13 @@ class SettingsActivity : AppCompatActivity() {
             override fun onUpToDate(currentVersion: String) {
                 binding.btnCheckUpdate.isEnabled = true
                 binding.tvUpdateStatus.text = "✅ 已係最新版本（v$currentVersion）"
-                if (!silent) {
-                    Toast.makeText(this@SettingsActivity, "已經係最新版本！", Toast.LENGTH_SHORT).show()
-                }
+                if (!silent) Toast.makeText(this@SettingsActivity, "已經係最新版本！", Toast.LENGTH_SHORT).show()
             }
 
             override fun onError(message: String) {
                 binding.btnCheckUpdate.isEnabled = true
                 binding.tvUpdateStatus.text = "目前版本：v$currentVersionName · $message"
-                if (!silent) {
-                    Toast.makeText(this@SettingsActivity, message, Toast.LENGTH_LONG).show()
-                }
+                if (!silent) Toast.makeText(this@SettingsActivity, message, Toast.LENGTH_LONG).show()
             }
         })
     }
@@ -308,9 +428,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun showUpdateAvailableDialog(release: UpdateRelease) {
         val sizeMb = if (release.sizeBytes > 0) {
             String.format("（約 %.1f MB）", release.sizeBytes / (1024f * 1024f))
-        } else {
-            ""
-        }
+        } else ""
         AlertDialog.Builder(this)
             .setTitle("發現新版本 v${release.version}$sizeMb")
             .setMessage(release.notes.ifBlank { "包含最新功能同問題修正。" })
@@ -361,8 +479,7 @@ class SettingsActivity : AppCompatActivity() {
 
             override fun onReadyToInstall(apkFile: File) {
                 dialog.dismiss()
-                val launched = updater.launchInstaller(apkFile)
-                if (!launched) {
+                if (!updater.launchInstaller(apkFile)) {
                     pendingDownloadedApk = apkFile
                     Toast.makeText(
                         this@SettingsActivity,
@@ -381,13 +498,13 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun syncSizingViews() {
         binding.sbHeight.progress = prefs.keyboardHeightPercent - 75
-        binding.tvHeightLabel.text = "鍵盤高度：${prefs.keyboardHeightPercent}%"
+        binding.tvHeightLabel.text = "高度：${prefs.keyboardHeightPercent}%"
 
         binding.sbFontScale.progress = prefs.keyFontScalePercent - 80
-        binding.tvFontScaleLabel.text = "按鍵字體大細：${prefs.keyFontScalePercent}%"
+        binding.tvFontScaleLabel.text = "字體大細：${prefs.keyFontScalePercent}%"
 
         binding.sbWidth.progress = prefs.keyboardWidthPercent - 80
-        binding.tvWidthLabel.text = "鍵盤闊度：${prefs.keyboardWidthPercent}%"
+        binding.tvWidthLabel.text = "闊度：${prefs.keyboardWidthPercent}%"
 
         when (prefs.keyboardAlign) {
             0 -> binding.rbAlignLeft.isChecked = true
@@ -415,15 +532,21 @@ class SettingsActivity : AppCompatActivity() {
         val hasMic = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
 
-        val e = if (isEnabled) "✅ 已啟用" else "⚠️ 未啟用"
-        val s = if (isSelected) "✅ 已設為預設" else "⚠️ 未切換"
-        val m = if (hasMic) "✅ 已授權" else "⚠️ 未授權"
-        binding.tvSetupStatus.text = "狀態：輸入法 $e · 預設 $s · 麥克風 $m"
+        val allReady = isEnabled && isSelected && hasMic
+        binding.bannerSetup.background = GradientDrawable().apply {
+            setColor(ContextCompat.getColor(this@SettingsActivity, if (allReady) R.color.status_ok_bg else R.color.status_warn_bg))
+            cornerRadius = 18f * resources.displayMetrics.density
+        }
         binding.tvSetupStatus.setTextColor(
-            ContextCompat.getColor(
-                this,
-                if (isEnabled && isSelected && hasMic) R.color.status_ok else R.color.status_warn
-            )
+            ContextCompat.getColor(this, if (allReady) R.color.status_ok else R.color.status_warn)
         )
+        binding.tvSetupStatus.text = if (allReady) {
+            "✅ 「倉語輸入」已準備就緒（啟用・預設・麥克風）"
+        } else {
+            val e = if (isEnabled) "✅ 啟用" else "⚠️ 啟用"
+            val s = if (isSelected) "✅ 預設" else "⚠️ 預設"
+            val m = if (hasMic) "✅ 麥克風" else "⚠️ 麥克風"
+            "待完成設定：$e · $s · $m"
+        }
     }
 }

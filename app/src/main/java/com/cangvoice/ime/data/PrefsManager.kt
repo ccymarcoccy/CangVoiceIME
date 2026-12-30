@@ -86,6 +86,20 @@ class PrefsManager(context: Context) {
         get() = prefs.getBoolean(KEY_SHOW_NUMBER_ROW, false)
         set(value) = prefs.edit().putBoolean(KEY_SHOW_NUMBER_ROW, value).apply()
 
+    fun getToolbarItems(): List<com.cangvoice.ime.model.ToolbarItemState> =
+        com.cangvoice.ime.model.ToolbarConfigLogic.parse(prefs.getString(KEY_TOOLBAR_CONFIG, null))
+
+    fun saveToolbarItems(items: List<com.cangvoice.ime.model.ToolbarItemState>) {
+        prefs.edit().putString(
+            KEY_TOOLBAR_CONFIG,
+            com.cangvoice.ime.model.ToolbarConfigLogic.serialize(items)
+        ).apply()
+    }
+
+    fun resetToolbarItems() {
+        prefs.edit().remove(KEY_TOOLBAR_CONFIG).apply()
+    }
+
     fun getPunctuationRules(): List<PunctuationRule> {
         val raw = prefs.getString(KEY_PUNCT_RULES, null)
         return if (raw.isNullOrBlank()) {
@@ -175,6 +189,7 @@ class PrefsManager(context: Context) {
         const val KEY_THEME_ID = "keyboard_theme_id"
         const val KEY_KEYCAP_LAYOUT = "cangjie_keycap_layout"
         const val KEY_SHOW_NUMBER_ROW = "show_number_row"
+        const val KEY_TOOLBAR_CONFIG = "toolbar_config"
         const val DEFAULT_UPDATE_FEED_URL =
             "https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/version.json"
         const val KEY_PUNCT_RULES = "punctuation_rules"

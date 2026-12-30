@@ -10,18 +10,22 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="20dp">
+        android:paddingTop="18dp"
+        android:paddingBottom="32dp">
 
-        <!-- Header with new deep purple keyboard logo -->
+        <!-- Gboard-style spacious top header -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:paddingBottom="14dp">
 
             <ImageView
-                android:layout_width="52dp"
-                android:layout_height="52dp"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
                 android:layout_marginEnd="14dp"
                 android:contentDescription="@string/app_name"
                 android:src="@mipmap/ic_launcher_round" />
@@ -38,122 +42,391 @@
                     android:text="@string/app_name"
                     android:textColor="@color/brand_text_primary"
                     android:textSize="26sp"
-                    android:textStyle="bold" />
+                    android:textStyle="normal" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:text="v1.3.0 · 倉頡 / 英文 / 數字 / 語音 / 剪貼簿"
+                    android:text="v1.4.0 · Gboard 風格版面"
                     android:textColor="@color/brand_text_secondary"
                     android:textSize="12.5sp" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Gesture quick guide card -->
-        <com.google.android.material.card.MaterialCardView
+        <!-- Compact Material You setup banner -->
+        <LinearLayout
+            android:id="@+id/bannerSetup"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            app:cardBackgroundColor="@color/kb_space_pill"
-            app:cardCornerRadius="14dp"
-            app:cardElevation="0dp">
+            android:layout_marginStart="16dp"
+            android:layout_marginEnd="16dp"
+            android:layout_marginBottom="12dp"
+            android:background="@color/brand_container"
+            android:orientation="vertical"
+            android:padding="14dp">
 
             <TextView
+                android:id="@+id/tvSetupStatus"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:lineSpacingMultiplier="1.35"
-                android:padding="14dp"
-                android:text="手勢與工具提示：\n• 空格鍵短掃左／右 → 循環切換 倉頡 ⇄ 英文 ⇄ 數字\n• 空格鍵長按半秒再左右拖 → 移動游標\n• 頂部剪貼簿掣 → 自動同步複製紀錄、釘選常用字句\n• 頂部 ↕ 掣 → 即場微調鍵盤高度／字體大細／闊度／高低\n• 頂部咪掣 → 持續粵語／英文聽寫，讀標點即出符號"
-                android:textColor="@color/kb_space_pill_text"
-                android:textSize="13sp" />
-        </com.google.android.material.card.MaterialCardView>
-
-        <!-- Setup wizard card -->
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            app:cardBackgroundColor="@color/brand_card"
-            app:cardCornerRadius="14dp"
-            app:cardElevation="1dp">
+                android:text="狀態：檢查中…"
+                android:textColor="@color/brand_text_primary"
+                android:textSize="13sp"
+                android:textStyle="bold" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="啟用設定"
-                    android:textColor="@color/brand_text_primary"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnEnableIme"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:text="@string/settings_enable_ime" />
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:padding="0dp"
+                    android:text="1. 啟用"
+                    android:textSize="12.5sp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnSelectIme"
                     style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="@string/settings_select_ime" />
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:padding="0dp"
+                    android:text="2. 設預設"
+                    android:textSize="12.5sp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnGrantMic"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="@string/settings_grant_mic" />
-
-                <TextView
-                    android:id="@+id/tvSetupStatus"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:textColor="@color/brand_text_secondary"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_weight="1"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:padding="0dp"
+                    android:text="3. 麥克風"
                     android:textSize="12.5sp" />
             </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
+        </LinearLayout>
 
-        <!-- Test input sandbox -->
+        <!-- Inline test bar -->
         <com.google.android.material.textfield.TextInputLayout
             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:hint="按呢度即場試打「倉語輸入」（拖滑桿會即時變動）">
+            android:layout_marginStart="16dp"
+            android:layout_marginEnd="16dp"
+            android:layout_marginBottom="10dp"
+            android:hint="即場試打（空格鍵短掃切換 · 長按拖移游標）"
+            app:boxCornerRadiusBottomEnd="16dp"
+            app:boxCornerRadiusBottomStart="16dp"
+            app:boxCornerRadiusTopEnd="16dp"
+            app:boxCornerRadiusTopStart="16dp">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/etTestBox"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minLines="2" />
+                android:minLines="1" />
         </com.google.android.material.textfield.TextInputLayout>
 
-        <!-- Sizing & Position Card -->
-        <com.google.android.material.card.MaterialCardView
+        <!-- ===== Section 1: 語言與輸入 ===== -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="20dp"
+            android:layout_marginTop="14dp"
+            android:layout_marginBottom="4dp"
+            android:text="語言與輸入"
+            android:textColor="@color/brand_primary"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            app:cardBackgroundColor="@color/brand_card"
-            app:cardCornerRadius="14dp"
-            app:cardElevation="1dp">
+            android:background="@color/brand_card"
+            android:orientation="vertical">
 
+            <!-- Cangjie version row -->
+            <LinearLayout
+                android:id="@+id/rowCangjieVersion"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?android:attr/selectableItemBackground"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="20dp"
+                android:paddingTop="14dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="14dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="倉頡版本"
+                        android:textColor="@color/brand_text_primary"
+                        android:textSize="16sp" />
+
+                    <TextView
+                        android:id="@+id/tvCjVersionSummary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="倉頡三代（預設）"
+                        android:textColor="@color/brand_text_secondary"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="›"
+                    android:textColor="@color/brand_text_secondary"
+                    android:textSize="22sp" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="0.5dp"
+                android:layout_marginStart="20dp"
+                android:background="@color/brand_divider" />
+
+            <!-- Keycap layout row -->
+            <LinearLayout
+                android:id="@+id/rowKeycapLayout"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?android:attr/selectableItemBackground"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="20dp"
+                android:paddingTop="14dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="14dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="倉頡字根鍵帽排版"
+                        android:textColor="@color/brand_text_primary"
+                        android:textSize="16sp" />
+
+                    <TextView
+                        android:id="@+id/tvKeycapSummary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="字根主＋英文副"
+                        android:textColor="@color/brand_text_secondary"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="›"
+                    android:textColor="@color/brand_text_secondary"
+                    android:textSize="22sp" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="0.5dp"
+                android:layout_marginStart="20dp"
+                android:background="@color/brand_divider" />
+
+            <!-- Auto-cap switch -->
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swAutoCap"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="20dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="10dp"
+                android:text="英文模式自動句首大寫"
+                android:textColor="@color/brand_text_primary"
+                android:textSize="16sp" />
+        </LinearLayout>
+
+        <!-- ===== Section 2: 主題與偏好設定 ===== -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="20dp"
+            android:layout_marginTop="18dp"
+            android:layout_marginBottom="4dp"
+            android:text="主題與版面"
+            android:textColor="@color/brand_primary"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/brand_card"
+            android:orientation="vertical">
+
+            <!-- Theme row -->
+            <LinearLayout
+                android:id="@+id/rowTheme"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?android:attr/selectableItemBackground"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="20dp"
+                android:paddingTop="14dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="14dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="主題配色"
+                        android:textColor="@color/brand_text_primary"
+                        android:textSize="16sp" />
+
+                    <TextView
+                        android:id="@+id/tvThemeSummary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="跟隨系統（藍）"
+                        android:textColor="@color/brand_text_secondary"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="›"
+                    android:textColor="@color/brand_text_secondary"
+                    android:textSize="22sp" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="0.5dp"
+                android:layout_marginStart="20dp"
+                android:background="@color/brand_divider" />
+
+            <!-- Number row switch -->
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swNumberRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="20dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="10dp"
+                android:text="顯示頂部 1–0 數字列"
+                android:textColor="@color/brand_text_primary"
+                android:textSize="16sp" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="0.5dp"
+                android:layout_marginStart="20dp"
+                android:background="@color/brand_divider" />
+
+            <!-- Top toolbar custom order row -->
+            <LinearLayout
+                android:id="@+id/rowToolbarOrder"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?android:attr/selectableItemBackground"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="20dp"
+                android:paddingTop="14dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="14dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="自訂上方工具列次序"
+                        android:textColor="@color/brand_text_primary"
+                        android:textSize="16sp" />
+
+                    <TextView
+                        android:id="@+id/tvToolbarSummary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="設定 · 剪貼簿 · 調校 · 貼圖"
+                        android:textColor="@color/brand_text_secondary"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="›"
+                    android:textColor="@color/brand_text_secondary"
+                    android:textSize="22sp" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="0.5dp"
+                android:layout_marginStart="20dp"
+                android:background="@color/brand_divider" />
+
+            <!-- Keyboard sizing inline section -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:paddingStart="20dp"
+                android:paddingTop="14dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="14dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -167,15 +440,14 @@
                         android:layout_weight="1"
                         android:text="鍵盤大細與高低"
                         android:textColor="@color/brand_text_primary"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
+                        android:textSize="16sp" />
 
                     <TextView
                         android:id="@+id/btnResetSizing"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:padding="6dp"
-                        android:text="重設預設"
+                        android:padding="4dp"
+                        android:text="重設"
                         android:textColor="@color/brand_primary"
                         android:textSize="13sp"
                         android:textStyle="bold" />
@@ -185,10 +457,10 @@
                     android:id="@+id/tvHeightLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:text="鍵盤高度：100%"
-                    android:textColor="@color/brand_text_primary"
-                    android:textSize="14sp" />
+                    android:layout_marginTop="8dp"
+                    android:text="高度：100%"
+                    android:textColor="@color/brand_text_secondary"
+                    android:textSize="13sp" />
 
                 <SeekBar
                     android:id="@+id/sbHeight"
@@ -201,10 +473,10 @@
                     android:id="@+id/tvFontScaleLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="按鍵字體大細：100%"
-                    android:textColor="@color/brand_text_primary"
-                    android:textSize="14sp" />
+                    android:layout_marginTop="4dp"
+                    android:text="字體大細：100%"
+                    android:textColor="@color/brand_text_secondary"
+                    android:textSize="13sp" />
 
                 <SeekBar
                     android:id="@+id/sbFontScale"
@@ -217,10 +489,10 @@
                     android:id="@+id/tvWidthLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="鍵盤闊度：100%"
-                    android:textColor="@color/brand_text_primary"
-                    android:textSize="14sp" />
+                    android:layout_marginTop="4dp"
+                    android:text="闊度：100%"
+                    android:textColor="@color/brand_text_secondary"
+                    android:textSize="13sp" />
 
                 <SeekBar
                     android:id="@+id/sbWidth"
@@ -233,7 +505,6 @@
                     android:id="@+id/rgAlign"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
                     android:orientation="horizontal">
 
                     <RadioButton
@@ -264,10 +535,10 @@
                     android:id="@+id/tvBottomLiftLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginTop="4dp"
                     android:text="底部高低偏移：6 dp"
-                    android:textColor="@color/brand_text_primary"
-                    android:textSize="14sp" />
+                    android:textColor="@color/brand_text_secondary"
+                    android:textSize="13sp" />
 
                 <SeekBar
                     android:id="@+id/sbBottomLift"
@@ -275,241 +546,15 @@
                     android:layout_height="wrap_content"
                     android:max="80"
                     android:progress="6" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <!-- Clipboard card -->
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            app:cardBackgroundColor="@color/brand_card"
-            app:cardCornerRadius="14dp"
-            app:cardElevation="1dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="剪貼簿自動同步"
-                    android:textColor="@color/brand_text_primary"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="Android 禁止讀取 Gboard 私有歷史紀錄，但開啟此功能後，任何 App 複製文字都會自動同步入「倉語輸入」剪貼簿（自動略過敏感密碼）。"
-                    android:textColor="@color/brand_text_secondary"
-                    android:textSize="12.5sp" />
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/swClipboardSync"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="自動同步系統複製文字"
-                    android:textColor="@color/brand_text_primary" />
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/swClipboardExpire"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="未釘選內容 1 小時後自動清除（似 Gboard）"
-                    android:textColor="@color/brand_text_primary" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <!-- Theme & Keycap Layout Card -->
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            app:cardBackgroundColor="@color/brand_card"
-            app:cardCornerRadius="14dp"
-            app:cardElevation="1dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="配色主題與字根排版"
-                    android:textColor="@color/brand_text_primary"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:text="鍵盤配色主題（即時生效）"
-                    android:textColor="@color/brand_text_primary"
-                    android:textSize="14sp" />
-
-                <RadioGroup
-                    android:id="@+id/rgTheme"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:orientation="vertical">
-
-                    <RadioButton
-                        android:id="@+id/rbThemeSystem"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="跟隨系統（簡約藍）"
-                        android:textColor="@color/brand_text_primary" />
-
-                    <RadioButton
-                        android:id="@+id/rbThemePurple"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="深紫皇家（襯新 Logo）"
-                        android:textColor="@color/brand_text_primary" />
-
-                    <RadioButton
-                        android:id="@+id/rbThemeOled"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="純黑 OLED（極致省電）"
-                        android:textColor="@color/brand_text_primary" />
-
-                    <RadioButton
-                        android:id="@+id/rbThemeMint"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="清新薄荷綠"
-                        android:textColor="@color/brand_text_primary" />
-
-                    <RadioButton
-                        android:id="@+id/rbThemeSakura"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="溫柔櫻花粉"
-                        android:textColor="@color/brand_text_primary" />
-                </RadioGroup>
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:text="倉頡字根鍵帽排版"
-                    android:textColor="@color/brand_text_primary"
-                    android:textSize="14sp" />
-
-                <RadioGroup
-                    android:id="@+id/rgKeycapLayout"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:orientation="vertical">
-
-                    <RadioButton
-                        android:id="@+id/rbLayoutRadicalPrimary"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="字根主＋英文字母副（預設）"
-                        android:textColor="@color/brand_text_primary" />
-
-                    <RadioButton
-                        android:id="@+id/rbLayoutEnglishPrimary"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="英文字母主＋字根副"
-                        android:textColor="@color/brand_text_primary" />
-
-                    <RadioButton
-                        android:id="@+id/rbLayoutRadicalOnly"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="純倉頡字根（最簡潔）"
-                        android:textColor="@color/brand_text_primary" />
-                </RadioGroup>
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/swNumberRow"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="倉頡／英文模式顯示頂部 1–0 數字列"
-                    android:textColor="@color/brand_text_primary" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <!-- Typing Preferences card -->
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            app:cardBackgroundColor="@color/brand_card"
-            app:cardCornerRadius="14dp"
-            app:cardElevation="1dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="輸入與手感"
-                    android:textColor="@color/brand_text_primary"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:text="倉頡版本"
-                    android:textColor="@color/brand_text_primary"
-                    android:textSize="14sp" />
-
-                <RadioGroup
-                    android:id="@+id/rgCangjieVersion"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:orientation="horizontal">
-
-                    <RadioButton
-                        android:id="@+id/rbCj3"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="20dp"
-                        android:text="倉頡三代（預設）"
-                        android:textColor="@color/brand_text_primary" />
-
-                    <RadioButton
-                        android:id="@+id/rbCj5"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="倉頡五代"
-                        android:textColor="@color/brand_text_primary" />
-                </RadioGroup>
 
                 <TextView
                     android:id="@+id/tvHapticLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:text="震動強度：45%"
-                    android:textColor="@color/brand_text_primary"
-                    android:textSize="14sp" />
+                    android:layout_marginTop="6dp"
+                    android:text="按鍵震動強度：45%"
+                    android:textColor="@color/brand_text_secondary"
+                    android:textSize="13sp" />
 
                 <SeekBar
                     android:id="@+id/sbHaptic"
@@ -517,36 +562,77 @@
                     android:layout_height="wrap_content"
                     android:max="100"
                     android:progress="45" />
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/swAutoCap"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="英文模式自動句首大寫"
-                    android:textColor="@color/brand_text_primary" />
             </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
+        </LinearLayout>
 
-        <!-- Custom spoken punctuation rules entry card -->
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/cardPunctuationRules"
+        <!-- ===== Section 3: 剪貼簿與語音 ===== -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="20dp"
+            android:layout_marginTop="18dp"
+            android:layout_marginBottom="4dp"
+            android:text="剪貼簿與語音輸入"
+            android:textColor="@color/brand_primary"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:layout_marginBottom="24dp"
-            android:clickable="true"
-            android:focusable="true"
-            app:cardBackgroundColor="@color/brand_card"
-            app:cardCornerRadius="14dp"
-            app:cardElevation="1dp">
+            android:background="@color/brand_card"
+            android:orientation="vertical">
 
-            <LinearLayout
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swClipboardSync"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:paddingStart="20dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="10dp"
+                android:text="剪貼簿自動同步系統複製文字"
+                android:textColor="@color/brand_text_primary"
+                android:textSize="15.5sp" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="0.5dp"
+                android:layout_marginStart="20dp"
+                android:background="@color/brand_divider" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swClipboardExpire"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="20dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="10dp"
+                android:text="未釘選內容 1 小時後自動清除"
+                android:textColor="@color/brand_text_primary"
+                android:textSize="15.5sp" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="0.5dp"
+                android:layout_marginStart="20dp"
+                android:background="@color/brand_divider" />
+
+            <!-- Custom punctuation rules row -->
+            <LinearLayout
+                android:id="@+id/cardPunctuationRules"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?android:attr/selectableItemBackground"
+                android:clickable="true"
+                android:focusable="true"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:padding="16dp">
+                android:paddingStart="20dp"
+                android:paddingTop="14dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="14dp">
 
                 <LinearLayout
                     android:layout_width="0dp"
@@ -559,90 +645,86 @@
                         android:layout_height="wrap_content"
                         android:text="@string/rules_title"
                         android:textColor="@color/brand_text_primary"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
+                        android:textSize="16sp" />
 
                     <TextView
                         android:id="@+id/tvRulesSummary"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="新增、修改或開關「逗號 / 句號 / 換行」等口語指令，並內建即時測試框"
+                        android:text="新增、修改或開關口語標點與指令"
                         android:textColor="@color/brand_text_secondary"
-                        android:textSize="12.5sp" />
+                        android:textSize="13sp" />
                 </LinearLayout>
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="›"
-                    android:textColor="@color/brand_primary"
-                    android:textSize="26sp" />
+                    android:textColor="@color/brand_text_secondary"
+                    android:textSize="22sp" />
             </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
+        </LinearLayout>
 
-        <!-- In-app one-tap update card -->
-        <com.google.android.material.card.MaterialCardView
+        <!-- ===== Section 4: 系統與更新 ===== -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="20dp"
+            android:layout_marginTop="18dp"
+            android:layout_marginBottom="4dp"
+            android:text="系統與更新"
+            android:textColor="@color/brand_primary"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="28dp"
-            app:cardBackgroundColor="@color/brand_card"
-            app:cardCornerRadius="14dp"
-            app:cardElevation="1dp">
+            android:background="@color/brand_card"
+            android:orientation="vertical"
+            android:paddingStart="20dp"
+            android:paddingTop="14dp"
+            android:paddingEnd="20dp"
+            android:paddingBottom="14dp">
+
+            <TextView
+                android:id="@+id/tvUpdateStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="目前版本：v1.4.0"
+                android:textColor="@color/brand_text_secondary"
+                android:textSize="13sp" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
 
-                <TextView
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnCheckUpdate"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
+                    android:layout_weight="1"
+                    android:text="檢查更新" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnConfigUpdateUrl"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="版本與 App 內一鍵更新"
-                    android:textColor="@color/brand_text_primary"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvUpdateStatus"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="目前版本：v1.3.0"
-                    android:textColor="@color/brand_text_secondary"
-                    android:textSize="12.5sp" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:orientation="horizontal">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnCheckUpdate"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="8dp"
-                        android:layout_weight="1"
-                        android:text="檢查更新" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnConfigUpdateUrl"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="更新來源" />
-                </LinearLayout>
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/swAutoCheckUpdate"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="開啟設定頁時自動檢查更新"
-                    android:textColor="@color/brand_text_primary" />
+                    android:text="更新來源" />
             </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swAutoCheckUpdate"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="開啟設定頁時自動檢查更新"
+                android:textColor="@color/brand_text_primary" />
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>
