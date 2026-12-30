@@ -1,6 +1,6 @@
 {
-  "version": "1.3.0",
-  "apkUrl": "https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/CangVoiceIME-1.3.0.apk",
-  "sizeBytes": 6276957,
-  "notes": "倉語輸入 v1.3.0：\n• 新增 5 款鍵盤配色主題：跟隨系統藍／深紫皇家（襯新 Logo）／純黑 OLED／清新薄荷／溫柔櫻花\n• 新增 3 種倉頡字根鍵帽排版（字根主、英文主、純字根）＋可開關頂部 1–0 數字列\n• 擴充語音指令：書名號、方括號、巴仙、at號、井號、底線、退格、還原標點、常用口語 Emoji（笑喊／俾讚／心心／合十）及可選語音傳送（舊設定平滑保留）\n• 大幅擴充香港粵語高頻聯想詞庫（+275 組地道日常、職場、飲食、交通詞彙）"
+  "version": "1.4.0",
+  "apkUrl": "https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/CangVoiceIME-1.4.0.apk",
+  "sizeBytes": 6287554,
+  "notes": "倉語輸入 v1.4.0：\n• 成套版面改造為 Google Gboard（Material You）風格：無縫底色、柔和圓角鍵帽、膠囊圓角底部按鍵、圓角氣泡預覽、候選詞幼分隔線\n• 設定頁改造為 Gboard 分區清單式介面（更清爽易搵）\n• 新增「自訂上方工具列次序」：自由用 ▲/▼ 調換及開關顯示 設定、剪貼簿、調校大細高低、貼圖 / Gboard、Emoji（右側保留固定咪掣）"
 }
