@@ -162,6 +162,8 @@ class CangVoiceInputMethodService : InputMethodService(),
     private var lastCommittedChinese: String = ""
     private var lastComposingEditMs: Long = 0L
     private var lastLocalEditMs: Long = 0L
+    private var lastComposingLen: Int = 0
+    private var lastComposingDelta: Int? = null
 
     // English fuzzy auto-correct + 1-tap Backspace undo + double-space period state
     private var pendingAutoCorrection: String? = null
@@ -448,6 +450,12 @@ class CangVoiceInputMethodService : InputMethodService(),
                 vibrate(false)
                 showKeyboardArea()
             }
+            override fun onEditPinnedClip(item: com.cangvoice.ime.model.ClipboardItem) {
+                val intent = com.cangvoice.ime.ui.ClipboardPinEditActivity
+                    .createEditIntent(this@CangVoiceInputMethodService, item.id, item.text)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(intent)
+            }
             override fun onCloseClipboardPanel() = showKeyboardArea()
             override fun onHaptic(strong: Boolean) = vibrate(strong)
         }
@@ -712,7 +720,8 @@ class CangVoiceInputMethodService : InputMethodService(),
             candidatesStart = candidatesStart,
             candidatesEnd = candidatesEnd,
             msSinceLastComposingEdit = now - lastComposingEditMs,
-            msSinceLastLocalEdit = now - lastLocalEditMs
+            msSinceLastLocalEdit = now - lastLocalEditMs,
+            expectedComposingDelta = lastComposingDelta
         )
         when (action) {
             SelectionSyncLogic.Action.RESET_COMPOSING -> {
@@ -798,7 +807,8 @@ class CangVoiceInputMethodService : InputMethodService(),
                 cangjieDict.ensureLoaded(prefs.cangjieVersion)
             }.start()
             PrefsManager.KEY_CLIPBOARD_AUTO_SYNC,
-            PrefsManager.KEY_CLIPBOARD_AUTO_EXPIRE -> mainHandler.post { clipboardPanel?.refresh() }
+            PrefsManager.KEY_CLIPBOARD_AUTO_EXPIRE,
+            PrefsManager.KEY_CLIPBOARD_ITEMS -> mainHandler.post { clipboardPanel?.refresh() }
             PrefsManager.KEY_ENTER_SENDS_MULTILINE -> mainHandler.post { updateEnterLabel(currentInputEditorInfo) }
             PrefsManager.KEY_PERSONAL_NGRAMS -> {
                 if (isSavingLearner) return
@@ -826,8 +836,8 @@ class CangVoiceInputMethodService : InputMethodService(),
             InputMode.CANGJIE -> {
                 val ch = text.lowercase()
                 if (ch.length == 1 && (ch[0] in 'a'..'z' || ch[0] == '*')) {
-                    // Continuous multi-character Cangjie stream (up to 30 letters!)
-                    if (cangjieBuffer.length < 30) {
+                    // Continuous full-sentence Cangjie stream (up to 160 letters / ~45 chars!)
+                    if (cangjieBuffer.length < 160) {
                         cangjieBuffer.append(ch)
                         updateCangjieCandidates()
                     } else {
@@ -1156,9 +1166,14 @@ class CangVoiceInputMethodService : InputMethodService(),
         commitAllComposing()
 
         val info = currentInputEditorInfo
+        val imeOpts = info?.imeOptions ?: 0
+        val inputType = info?.inputType ?: 0
+        val action = imeOpts and EditorInfo.IME_MASK_ACTION
+        val isMultiLine = (inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0
+
         val decision = EnterKeyLogic.resolve(
-            imeOptions = info?.imeOptions ?: 0,
-            inputType = info?.inputType ?: 0,
+            imeOptions = imeOpts,
+            inputType = inputType,
             actionId = info?.actionId ?: 0,
             actionLabel = info?.actionLabel,
             preferSendInMultiline = prefs.enterSendsInMultiline
@@ -1167,6 +1182,12 @@ class CangVoiceInputMethodService : InputMethodService(),
         val actionToPerform = decision.actionIdToPerform
         val handled = if (actionToPerform != null) {
             ic.performEditorAction(actionToPerform)
+        } else if (decision.kind == EnterKeyLogic.Kind.NEWLINE &&
+            (isMultiLine || action == EditorInfo.IME_ACTION_SEND)
+        ) {
+            // Insert literal newline so messaging apps / web chat boxes never hijack KEYCODE_ENTER to send
+            ic.commitText("\n", 1)
+            true
         } else {
             false
         }
@@ -1188,6 +1209,9 @@ class CangVoiceInputMethodService : InputMethodService(),
 
         // Show top segmented Chinese preview inline inside target app (true Gboard experience!)
         val composingPreview = candidates.firstOrNull()?.text ?: CangjieDictionary.codeToRadicals(stream)
+        val newLen = composingPreview.length
+        lastComposingDelta = newLen - lastComposingLen
+        lastComposingLen = newLen
         markLocalEdit(composing = true)
         currentInputConnection?.setComposingText(composingPreview, 1)
 
@@ -1455,6 +1479,8 @@ class CangVoiceInputMethodService : InputMethodService(),
 
     private fun clearEditorComposing(ic: android.view.inputmethod.InputConnection?) {
         ic ?: return
+        lastComposingLen = 0
+        lastComposingDelta = null
         markLocalEdit()
         ic.beginBatchEdit()
         ic.commitText("", 1)
@@ -1465,6 +1491,8 @@ class CangVoiceInputMethodService : InputMethodService(),
     private fun commitAllComposing() {
         val ic = currentInputConnection
         pendingAutoCorrection = null
+        lastComposingLen = 0
+        lastComposingDelta = null
         if (englishBuffer.isNotEmpty()) {
             val word = englishBuffer.toString()
             markLocalEdit()
@@ -1487,6 +1515,8 @@ class CangVoiceInputMethodService : InputMethodService(),
         cangjieBuffer.clear()
         englishBuffer.clear()
         pendingAutoCorrection = null
+        lastComposingLen = 0
+        lastComposingDelta = null
         currentStreamCandidates = emptyList()
         currentStringCandidates = emptyList()
         composingBadge?.visibility = View.GONE
@@ -2336,10 +2366,18 @@ class CangVoiceInputMethodService : InputMethodService(),
         // Slightly taller base when 4-row full-size number row is enabled (exact screenshot proportions!)
         val baseCanvasDp = if (prefs.showNumberRow) 216f else 172f
         val canvasH = (baseCanvasDp * hScale * d).toInt()
-        val overlayH = (canvasH + (54f * d).toInt()).coerceAtLeast((240f * d).toInt())
+        val bottomRowH = (52f * hScale.coerceIn(0.85f, 1.15f) * d).toInt()
+        val overlayH = (canvasH + bottomRowH).coerceAtLeast((220f * d).toInt())
 
         keyboardCanvas?.setFontScale(prefs.keyFontScalePercent / 100f)
         keyboardCanvas?.layoutParams = keyboardCanvas?.layoutParams?.apply { height = canvasH }
+        keyboardRoot?.findViewById<View>(R.id.bottomRow)?.apply {
+            layoutParams = layoutParams?.apply { height = bottomRowH }
+        }
+        val bottomKeyH = (bottomRowH - (6 * d).toInt()).coerceAtLeast((36 * d).toInt())
+        listOf(btnMode123, btnEmojiComma, btnGlobeKey, btnPeriodKey, btnEnterContainer).forEach { v ->
+            v?.layoutParams = v?.layoutParams?.apply { height = bottomKeyH }
+        }
         voiceOverlay?.layoutParams = voiceOverlay?.layoutParams?.apply { height = overlayH }
         emojiPanel?.layoutParams = emojiPanel?.layoutParams?.apply { height = overlayH }
         clipboardPanel?.layoutParams = clipboardPanel?.layoutParams?.apply { height = overlayH }

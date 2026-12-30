@@ -29,7 +29,7 @@ object EnterKeyLogic {
         inputType: Int,
         actionId: Int,
         actionLabel: CharSequence? = null,
-        preferSendInMultiline: Boolean = true
+        preferSendInMultiline: Boolean = false
     ): Decision {
         // Explicit custom action ID from host app always takes precedence
         if (actionId != 0) {
@@ -47,7 +47,7 @@ object EnterKeyLogic {
 
         return when (action) {
             EditorInfo.IME_ACTION_SEND -> {
-                if (!noEnterAction || preferSendInMultiline) {
+                if (preferSendInMultiline) {
                     Decision(Kind.SEND, "傳送", EditorInfo.IME_ACTION_SEND)
                 } else {
                     Decision(Kind.NEWLINE, null, null)

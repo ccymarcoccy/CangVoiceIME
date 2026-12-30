@@ -20,7 +20,7 @@ object SelectionSyncLogic {
         NO_OP
     }
 
-    const val ASYNC_CALLBACK_GRACE_MS = 120L
+    const val ASYNC_CALLBACK_GRACE_MS = 220L
 
     fun evaluate(
         hasLocalComposing: Boolean,
@@ -31,7 +31,8 @@ object SelectionSyncLogic {
         candidatesStart: Int,
         candidatesEnd: Int,
         msSinceLastComposingEdit: Long,
-        msSinceLastLocalEdit: Long
+        msSinceLastLocalEdit: Long,
+        expectedComposingDelta: Int? = null
     ): Action {
         val hasSelectionRange = newSelStart != newSelEnd
         val cursorMoved = oldSelStart != newSelStart || oldSelEnd != newSelEnd
@@ -49,8 +50,11 @@ object SelectionSyncLogic {
             }
 
             // Editor reports no composing span (-1, -1) while we think we are composing:
-            // Only ignore if it looks like an immediate in-flight async callback from a 1-char edit.
-            val jumpedFar = abs(newSelStart - oldSelStart) > 1
+            // Keep composing if cursor delta matches our own immediate composing edit
+            // (e.g. Cangjie preview collapsing 3 radicals "一月中" -> 1 char "而").
+            val delta = newSelStart - oldSelStart
+            val matchesExpectedDelta = expectedComposingDelta != null && delta == expectedComposingDelta
+            val jumpedFar = abs(delta) > 1 && !matchesExpectedDelta
             return if (jumpedFar || msSinceLastComposingEdit > ASYNC_CALLBACK_GRACE_MS) {
                 Action.RESET_COMPOSING
             } else {

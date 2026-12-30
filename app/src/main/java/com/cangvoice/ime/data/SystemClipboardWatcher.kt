@@ -55,6 +55,44 @@ object ClipboardStoreLogic {
     fun deleteUnpinnedClip(existing: List<ClipboardItem>, id: String): List<ClipboardItem> =
         existing.filterNot { it.id == id && !it.pinned }
 
+    fun updateClipText(
+        existing: List<ClipboardItem>,
+        id: String,
+        newText: String,
+        nowMs: Long = System.currentTimeMillis()
+    ): List<ClipboardItem> {
+        val cleaned = newText.trim()
+        if (cleaned.isEmpty()) return existing
+        if (existing.none { it.id == id }) return existing
+        return existing.mapNotNull { item ->
+            when {
+                item.id == id -> item.copy(text = cleaned, timestampMs = nowMs)
+                !item.pinned && item.text == cleaned -> null
+                else -> item
+            }
+        }
+    }
+
+    fun addPinnedClip(
+        existing: List<ClipboardItem>,
+        rawText: String,
+        nowMs: Long = System.currentTimeMillis()
+    ): List<ClipboardItem> {
+        val cleaned = rawText.trim()
+        if (cleaned.isEmpty()) return existing
+        val prev = existing.firstOrNull { it.text == cleaned }
+        val newItem = ClipboardItem(
+            id = prev?.id ?: "clip_${nowMs}_${cleaned.hashCode()}",
+            text = cleaned,
+            timestampMs = nowMs,
+            pinned = true
+        )
+        val filtered = existing.filterNot { it.text == cleaned }
+        val pinned = listOf(newItem) + filtered.filter { it.pinned }
+        val unpinned = filtered.filterNot { it.pinned }
+        return pinned.take(MAX_PINNED) + unpinned.take(MAX_UNPINNED)
+    }
+
     fun deleteClip(existing: List<ClipboardItem>, id: String): List<ClipboardItem> =
         existing.filterNot { it.id == id }
 

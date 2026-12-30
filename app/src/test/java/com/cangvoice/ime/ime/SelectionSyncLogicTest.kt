@@ -119,4 +119,22 @@ class SelectionSyncLogicTest {
         )
         assertEquals(SelectionSyncLogic.Action.NO_OP, action)
     }
+
+    @Test
+    fun keepsComposingWhenCangjiePreviewCollapsesInContinuousSentence() {
+        // Preview shrank from "一月中" (len 3) -> "而" (len 1), delta = -2
+        val action = SelectionSyncLogic.evaluate(
+            hasLocalComposing = true,
+            oldSelStart = 10,
+            oldSelEnd = 10,
+            newSelStart = 8,
+            newSelEnd = 8,
+            candidatesStart = -1,
+            candidatesEnd = -1,
+            msSinceLastComposingEdit = 35L,
+            msSinceLastLocalEdit = 35L,
+            expectedComposingDelta = -2
+        )
+        assertEquals(SelectionSyncLogic.Action.KEEP_COMPOSING, action)
+    }
 }

@@ -13,6 +13,6 @@
 - **Release R8 壓縮優化**：與舊版沿用同一簽章，App 內一鍵 OTA 無縫覆蓋升級
 
 ## 安裝與更新
-1. 下載最新 APK：[CangVoiceIME-2.0.2.apk](https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/CangVoiceIME-2.0.2.apk) 並安裝。
+1. 下載最新 APK：[CangVoiceIME-2.0.3.apk](https://raw.githubusercontent.com/ccymarcoccy/CangVoiceIME/ota/CangVoiceIME-2.0.3.apk) 並安裝。
 2. 開啟「倉語輸入」，依次完成：啟用 → 設為預設 → 允許麥克風權限。
 3. 之後直接喺設定頁撳「檢查更新」即可覆蓋升級（保留全部設定、個人配詞記憶與剪貼簿釘選）。

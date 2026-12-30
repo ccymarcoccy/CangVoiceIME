@@ -72,7 +72,7 @@ object SettingsBackupManager {
         var count = 0
         root.optJSONObject("settings")?.let { s ->
             if (s.has("cangjieVersion")) { prefs.cangjieVersion = s.optInt("cangjieVersion", 3); count++ }
-            if (s.has("keyboardHeightPercent")) { prefs.keyboardHeightPercent = s.optInt("keyboardHeightPercent", 100); count++ }
+            if (s.has("keyboardHeightPercent")) { prefs.keyboardHeightPercent = s.optInt("keyboardHeightPercent", PrefsManager.DEFAULT_HEIGHT_PERCENT); count++ }
             if (s.has("keyFontScalePercent")) { prefs.keyFontScalePercent = s.optInt("keyFontScalePercent", 100); count++ }
             if (s.has("keyboardWidthPercent")) { prefs.keyboardWidthPercent = s.optInt("keyboardWidthPercent", 100); count++ }
             if (s.has("keyboardAlign")) { prefs.keyboardAlign = s.optInt("keyboardAlign", 1); count++ }
@@ -81,7 +81,7 @@ object SettingsBackupManager {
             if (s.has("autoCapEnglish")) { prefs.autoCapEnglish = s.optBoolean("autoCapEnglish", true); count++ }
             if (s.has("englishAutoCorrect")) { prefs.englishAutoCorrect = s.optBoolean("englishAutoCorrect", false); count++ }
             if (s.has("doubleSpacePeriod")) { prefs.doubleSpacePeriod = s.optBoolean("doubleSpacePeriod", true); count++ }
-            if (s.has("enterSendsInMultiline")) { prefs.enterSendsInMultiline = s.optBoolean("enterSendsInMultiline", true); count++ }
+            if (s.has("enterSendsInMultiline")) { prefs.enterSendsInMultiline = s.optBoolean("enterSendsInMultiline", false); count++ }
             if (s.has("personalLearningEnabled")) { prefs.personalLearningEnabled = s.optBoolean("personalLearningEnabled", true); count++ }
             if (s.has("keyboardThemeId")) { prefs.keyboardThemeId = s.optString("keyboardThemeId", "system"); count++ }
             if (s.has("keycapLayoutId")) { prefs.keycapLayoutId = s.optString("keycapLayoutId", "radical_primary"); count++ }

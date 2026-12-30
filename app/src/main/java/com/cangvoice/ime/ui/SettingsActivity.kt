@@ -121,6 +121,12 @@ class SettingsActivity : AppCompatActivity() {
         binding.rowKeycapLayout.setOnClickListener { showKeycapLayoutDialog() }
         binding.rowTheme.setOnClickListener { showThemeDialog() }
         binding.rowToolbarOrder.setOnClickListener { showToolbarOrderDialog() }
+        binding.rowPersonalLearningStats.setOnClickListener { showPersonalLearningDialog() }
+        binding.rowPinnedClips.setOnClickListener { showPinnedClipsDialog() }
+        binding.rowVoiceDefaultLang.setOnClickListener { showVoiceDefaultLangDialog() }
+
+        // Sync initial control values BEFORE attaching change listeners so opening Settings never overwrites defaults
+        syncAllControlsFromPrefs()
 
         // Switches
         binding.swAutoCap.setOnCheckedChangeListener { _, isChecked ->
@@ -138,24 +144,15 @@ class SettingsActivity : AppCompatActivity() {
         binding.swPersonalLearning.setOnCheckedChangeListener { _, isChecked ->
             prefs.personalLearningEnabled = isChecked
         }
-        binding.rowPersonalLearningStats.setOnClickListener {
-            showPersonalLearningDialog()
-        }
-
         binding.swNumberRow.setOnCheckedChangeListener { _, isChecked ->
             prefs.showNumberRow = isChecked
         }
-
         binding.swClipboardSync.setOnCheckedChangeListener { _, isChecked ->
             prefs.clipboardAutoSync = isChecked
         }
-
         binding.swClipboardExpire.setOnCheckedChangeListener { _, isChecked ->
             prefs.clipboardAutoExpire = isChecked
         }
-
-        // Gboard-style voice input controls
-        binding.rowVoiceDefaultLang.setOnClickListener { showVoiceDefaultLangDialog() }
         binding.swVoiceLiveStream.setOnCheckedChangeListener { _, isChecked ->
             prefs.voiceLiveStreaming = isChecked
         }
@@ -168,17 +165,17 @@ class SettingsActivity : AppCompatActivity() {
 
         // Sizing & haptic sliders
         binding.btnResetSizing.setOnClickListener {
-            prefs.keyboardHeightPercent = 100
+            prefs.keyboardHeightPercent = PrefsManager.DEFAULT_HEIGHT_PERCENT
             prefs.keyFontScalePercent = 100
             prefs.keyboardWidthPercent = 100
             prefs.keyboardAlign = 1
             prefs.bottomPaddingDp = 6
             syncSizingViews()
-            Toast.makeText(this, "已重設鍵盤大細同高低", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "已重設鍵盤大細同高低（預設高度 85%）", Toast.LENGTH_SHORT).show()
         }
 
         binding.sbHeight.setOnSeekBarChangeListener(simpleSeek { progress, fromUser ->
-            val pct = 75 + progress
+            val pct = PrefsManager.MIN_HEIGHT_PERCENT + progress
             binding.tvHeightLabel.text = "高度：$pct%"
             if (fromUser) prefs.keyboardHeightPercent = pct
         })
@@ -228,8 +225,6 @@ class SettingsActivity : AppCompatActivity() {
         }
         binding.btnCheckUpdate.setOnClickListener { performUpdateCheck(silent = false) }
         binding.btnConfigUpdateUrl.setOnClickListener { showUpdateUrlDialog() }
-
-        syncAllControlsFromPrefs()
     }
 
     private fun syncAllControlsFromPrefs() {
@@ -295,11 +290,45 @@ class SettingsActivity : AppCompatActivity() {
             else -> "跟隨模式（倉頡＝粵語 / EN＝英文）"
         }
 
+        val pinnedCount = prefs.getClipboardItems().count { it.pinned }
+        binding.tvPinnedClipsSummary.text = "已釘選 $pinnedCount 項 · 點擊編輯或新增"
+
         val learner = com.cangvoice.ime.data.PersonalPhraseLearner().apply {
             loadFromJson(prefs.loadPersonalNgramsJson())
         }
         binding.tvPersonalLearningSummary.text =
             "已記住 ${learner.totalPairCount()} 組常用配詞 · 點擊檢視／清除"
+    }
+
+    private fun showPinnedClipsDialog() {
+        val pinned = prefs.getClipboardItems().filter { it.pinned }
+        if (pinned.isEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("管理已釘選文字")
+                .setMessage("暫時未有已釘選嘅剪貼簿文字。\n\n你可以喺鍵盤打開剪貼簿（📋）釘選常用文字，或者直接撳下面「新增釘選」建立。")
+                .setPositiveButton("＋ 新增釘選") { _, _ ->
+                    startActivity(ClipboardPinEditActivity.createAddIntent(this))
+                }
+                .setNegativeButton("關閉", null)
+                .show()
+            return
+        }
+        val labels = pinned.map { item ->
+            val clean = item.text.replace('\n', ' ').trim()
+            if (clean.length > 36) "📌 ${clean.take(36)}…" else "📌 $clean"
+        }.toTypedArray()
+
+        AlertDialog.Builder(this)
+            .setTitle("點選要編輯嘅已釘選文字")
+            .setItems(labels) { _, which ->
+                val picked = pinned[which]
+                startActivity(ClipboardPinEditActivity.createEditIntent(this, picked.id, picked.text))
+            }
+            .setPositiveButton("＋ 新增釘選") { _, _ ->
+                startActivity(ClipboardPinEditActivity.createAddIntent(this))
+            }
+            .setNegativeButton("關閉", null)
+            .show()
     }
 
     private fun showPersonalLearningDialog() {
@@ -649,7 +678,7 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun syncSizingViews() {
-        binding.sbHeight.progress = prefs.keyboardHeightPercent - 75
+        binding.sbHeight.progress = (prefs.keyboardHeightPercent - PrefsManager.MIN_HEIGHT_PERCENT).coerceAtLeast(0)
         binding.tvHeightLabel.text = "高度：${prefs.keyboardHeightPercent}%"
 
         binding.sbFontScale.progress = prefs.keyFontScalePercent - 80

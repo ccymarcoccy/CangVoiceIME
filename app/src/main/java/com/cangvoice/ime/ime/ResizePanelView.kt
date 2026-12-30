@@ -105,7 +105,7 @@ class ResizePanelView @JvmOverloads constructor(
             setPadding((10 * density).toInt(), (6 * density).toInt(), (10 * density).toInt(), (6 * density).toInt())
             setOnClickListener {
                 val p = prefs ?: return@setOnClickListener
-                p.keyboardHeightPercent = 100
+                p.keyboardHeightPercent = PrefsManager.DEFAULT_HEIGHT_PERCENT
                 p.keyboardWidthPercent = 100
                 p.keyboardAlign = 1
                 p.bottomPaddingDp = 6
@@ -266,7 +266,10 @@ class ResizePanelView @JvmOverloads constructor(
                         // Drag UP (negative dy) increases keyboard height smoothly
                         val basePx = (if (p.showNumberRow) 216f else 172f) * density
                         val deltaPct = (-dy / basePx * 100f).roundToInt()
-                        val nextPct = (startHeightPct + deltaPct).coerceIn(75, 140)
+                        val nextPct = (startHeightPct + deltaPct).coerceIn(
+                            PrefsManager.MIN_HEIGHT_PERCENT,
+                            PrefsManager.MAX_HEIGHT_PERCENT
+                        )
                         if (nextPct != p.keyboardHeightPercent) {
                             p.keyboardHeightPercent = nextPct
                             updateReadout()

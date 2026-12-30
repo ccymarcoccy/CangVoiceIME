@@ -53,6 +53,16 @@
             android:parentActivityName=".ui.SettingsActivity"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Floating editor for pinned clipboard items -->
+        <activity
+            android:name=".ui.ClipboardPinEditActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="編輯已釘選文字"
+            android:taskAffinity=""
+            android:theme="@style/Theme.CangVoiceIME.OverlayDialog"
+            android:windowSoftInputMode="stateAlwaysVisible|adjustResize" />
+
         <!-- Input Method Service -->
         <service
             android:name=".ime.CangVoiceInputMethodService"

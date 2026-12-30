@@ -78,4 +78,23 @@ class ClipboardStoreLogicTest {
         val afterUnpinnedSwipe = ClipboardStoreLogic.deleteUnpinnedClip(items, unpinnedItem.id)
         assertEquals(listOf("重要地址"), afterUnpinnedSwipe.map { it.text })
     }
+
+    @Test
+    fun updateClipTextPreservesPinAndPosition() {
+        var items = emptyList<ClipboardItem>()
+        items = ClipboardStoreLogic.addPinnedClip(items, "舊公司地址", nowMs = 1000L)
+        items = ClipboardStoreLogic.addPinnedClip(items, "常用電話", nowMs = 2000L)
+        items = ClipboardStoreLogic.addClip(items, "新公司地址", nowMs = 3000L)
+
+        val targetId = items.first { it.text == "舊公司地址" }.id
+        // Blank update is ignored
+        val unchanged = ClipboardStoreLogic.updateClipText(items, targetId, "   ")
+        assertEquals("舊公司地址", unchanged.first { it.id == targetId }.text)
+
+        // Valid edit updates text, keeps pinned=true, and deduplicates matching unpinned item
+        val edited = ClipboardStoreLogic.updateClipText(items, targetId, "新公司地址", nowMs = 4000L)
+        assertEquals(2, edited.size)
+        assertEquals(listOf("常用電話", "新公司地址"), edited.map { it.text })
+        assertTrue(edited.all { it.pinned })
+    }
 }

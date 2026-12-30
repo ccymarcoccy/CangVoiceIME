@@ -47,7 +47,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="v2.0.2"
+                    android:text="v2.0.3"
                     android:textColor="@color/brand_text_secondary"
                     android:textSize="12.5sp" />
             </LinearLayout>
@@ -329,9 +329,9 @@
                 android:paddingTop="10dp"
                 android:paddingEnd="20dp"
                 android:paddingBottom="10dp"
-                android:text="聊天欄位按 Enter 直接傳送（長按分行）"
+                android:text="聊天欄位按 Enter 直接傳送（預設關閉＝分行）"
                 android:textColor="@color/brand_text_primary"
-                android:textSize="16sp" />
+                android:textSize="15.5sp" />
 
             <View
                 android:layout_width="match_parent"
@@ -579,7 +579,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="高度：100%"
+                    android:text="高度：85%"
                     android:textColor="@color/brand_text_secondary"
                     android:textSize="13sp" />
 
@@ -587,8 +587,8 @@
                     android:id="@+id/sbHeight"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:max="65"
-                    android:progress="25" />
+                    android:max="75"
+                    android:progress="20" />
 
                 <TextView
                     android:id="@+id/tvFontScaleLabel"
@@ -733,6 +733,58 @@
                 android:text="未釘選內容 1 小時後自動清除"
                 android:textColor="@color/brand_text_primary"
                 android:textSize="15.5sp" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="0.5dp"
+                android:layout_marginStart="20dp"
+                android:background="@color/brand_divider" />
+
+            <!-- Manage / edit pinned clipboard snippets row -->
+            <LinearLayout
+                android:id="@+id/rowPinnedClips"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?android:attr/selectableItemBackground"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="20dp"
+                android:paddingTop="14dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="14dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="管理已釘選文字"
+                        android:textColor="@color/brand_text_primary"
+                        android:textSize="16sp" />
+
+                    <TextView
+                        android:id="@+id/tvPinnedClipsSummary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="已釘選 0 項 · 點擊編輯或新增"
+                        android:textColor="@color/brand_text_secondary"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="›"
+                    android:textColor="@color/brand_text_secondary"
+                    android:textSize="22sp" />
+            </LinearLayout>
 
             <View
                 android:layout_width="match_parent"
@@ -957,7 +1009,7 @@
                 android:id="@+id/tvUpdateStatus"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="目前版本：v2.0.2"
+                android:text="目前版本：v2.0.3"
                 android:textColor="@color/brand_text_secondary"
                 android:textSize="13sp" />
 

@@ -11,13 +11,26 @@ class PrefsManager(context: Context) {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    init {
+        if (!prefs.getBoolean(KEY_MIGRATION_203, false)) {
+            val editor = prefs.edit()
+            // Apply new v2.0.3 defaults cleanly on upgrade without overriding future user tweaks
+            editor.putBoolean(KEY_ENTER_SENDS_MULTILINE, false)
+            if (!prefs.contains(KEY_HEIGHT_PERCENT) || prefs.getInt(KEY_HEIGHT_PERCENT, 100) == 100) {
+                editor.putInt(KEY_HEIGHT_PERCENT, DEFAULT_HEIGHT_PERCENT)
+            }
+            editor.putBoolean(KEY_MIGRATION_203, true)
+            editor.apply()
+        }
+    }
+
     var cangjieVersion: Int
         get() = prefs.getInt(KEY_CJ_VERSION, 3)
         set(value) = prefs.edit().putInt(KEY_CJ_VERSION, if (value == 5) 5 else 3).apply()
 
     var keyboardHeightPercent: Int
-        get() = prefs.getInt(KEY_HEIGHT_PERCENT, 100).coerceIn(75, 140)
-        set(value) = prefs.edit().putInt(KEY_HEIGHT_PERCENT, value.coerceIn(75, 140)).apply()
+        get() = prefs.getInt(KEY_HEIGHT_PERCENT, DEFAULT_HEIGHT_PERCENT).coerceIn(MIN_HEIGHT_PERCENT, MAX_HEIGHT_PERCENT)
+        set(value) = prefs.edit().putInt(KEY_HEIGHT_PERCENT, value.coerceIn(MIN_HEIGHT_PERCENT, MAX_HEIGHT_PERCENT)).apply()
 
     var keyFontScalePercent: Int
         get() = prefs.getInt(KEY_FONT_SCALE_PERCENT, 100).coerceIn(80, 135)
@@ -114,9 +127,9 @@ class PrefsManager(context: Context) {
         get() = prefs.getBoolean(KEY_DOUBLE_SPACE_PERIOD, true)
         set(value) = prefs.edit().putBoolean(KEY_DOUBLE_SPACE_PERIOD, value).apply()
 
-    /** Prefer triggering IME_ACTION_SEND in multiline chat boxes even with IME_FLAG_NO_ENTER_ACTION */
+    /** Default false so Enter key inserts a newline instead of immediately sending chat messages */
     var enterSendsInMultiline: Boolean
-        get() = prefs.getBoolean(KEY_ENTER_SENDS_MULTILINE, true)
+        get() = prefs.getBoolean(KEY_ENTER_SENDS_MULTILINE, false)
         set(value) = prefs.edit().putBoolean(KEY_ENTER_SENDS_MULTILINE, value).apply()
 
     var translateSourceLang: String
@@ -261,6 +274,11 @@ class PrefsManager(context: Context) {
         const val KEY_PUNCT_RULES = "punctuation_rules"
         const val KEY_RECENT_EMOJIS = "recent_emojis"
         const val KEY_CHAR_FREQ = "char_freq"
+        const val KEY_MIGRATION_203 = "migrated_v203_defaults"
+
+        const val MIN_HEIGHT_PERCENT = 65
+        const val MAX_HEIGHT_PERCENT = 140
+        const val DEFAULT_HEIGHT_PERCENT = 85
 
         private val DEFAULT_RECENT_EMOJIS = listOf(
             "😂", "❤️", "👍", "🙏", "😊", "😭", "🥰", "🤣",

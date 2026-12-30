@@ -36,6 +36,7 @@ class ClipboardPanelView @JvmOverloads constructor(
 
     interface Listener {
         fun onPasteClip(text: String)
+        fun onEditPinnedClip(item: ClipboardItem) {}
         fun onCloseClipboardPanel()
         fun onHaptic(strong: Boolean) {}
     }
@@ -287,21 +288,29 @@ class ClipboardPanelView @JvmOverloads constructor(
                 gravity = Gravity.CENTER_VERTICAL
             }
             val tvPin = TextView(parent.context).apply {
-                textSize = 12f
-                setPadding(0, (4 * density).toInt(), (10 * density).toInt(), (2 * density).toInt())
+                textSize = 11.5f
+                setPadding(0, (4 * density).toInt(), (6 * density).toInt(), (2 * density).toInt())
+            }
+            val tvEdit = TextView(parent.context).apply {
+                text = "編輯"
+                textSize = 11.5f
+                paint.isFakeBoldText = true
+                setTextColor(ContextCompat.getColor(parent.context, R.color.kb_key_accent_bg))
+                setPadding((6 * density).toInt(), (4 * density).toInt(), (6 * density).toInt(), (2 * density).toInt())
             }
             val tvDel = TextView(parent.context).apply {
                 text = "刪除"
                 textSize = 11.5f
                 setTextColor(ContextCompat.getColor(parent.context, R.color.kb_key_subtext))
-                setPadding((10 * density).toInt(), (4 * density).toInt(), 0, (2 * density).toInt())
+                setPadding((6 * density).toInt(), (4 * density).toInt(), 0, (2 * density).toInt())
             }
             actionRow.addView(tvPin)
             actionRow.addView(View(parent.context), LayoutParams(0, 1, 1f))
+            actionRow.addView(tvEdit)
             actionRow.addView(tvDel)
             card.addView(actionRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
-            return VH(card, tvText, tvPin, tvDel)
+            return VH(card, tvText, tvPin, tvEdit, tvDel)
         }
 
         override fun onBindViewHolder(holder: VH, position: Int) {
@@ -316,6 +325,7 @@ class ClipboardPanelView @JvmOverloads constructor(
                     if (item.pinned) R.color.kb_key_accent_bg else R.color.kb_key_subtext
                 )
             )
+            holder.tvEdit.visibility = if (item.pinned) View.VISIBLE else View.GONE
             holder.card.background = roundBg(
                 if (item.pinned) R.color.kb_space_pill else R.color.kb_key_bg,
                 10f
@@ -323,10 +333,23 @@ class ClipboardPanelView @JvmOverloads constructor(
             holder.card.setOnClickListener {
                 listener?.onPasteClip(item.text)
             }
+            holder.card.setOnLongClickListener {
+                if (item.pinned) {
+                    listener?.onHaptic(true)
+                    listener?.onEditPinnedClip(item)
+                    true
+                } else {
+                    false
+                }
+            }
             holder.tvPin.setOnClickListener {
                 listener?.onHaptic(false)
                 watcher?.togglePin(item.id)
                 refresh()
+            }
+            holder.tvEdit.setOnClickListener {
+                listener?.onHaptic(false)
+                listener?.onEditPinnedClip(item)
             }
             holder.tvDel.setOnClickListener {
                 listener?.onHaptic(false)
@@ -341,6 +364,7 @@ class ClipboardPanelView @JvmOverloads constructor(
             val card: LinearLayout,
             val tvText: TextView,
             val tvPin: TextView,
+            val tvEdit: TextView,
             val tvDel: TextView
         ) : RecyclerView.ViewHolder(card)
     }

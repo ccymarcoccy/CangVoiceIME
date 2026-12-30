@@ -17,6 +17,8 @@ class CangjieDictionary(
     private var table: HashMap<String, String> = HashMap()
     private var sortedCodes: List<String> = emptyList()
     private var assocMap: HashMap<String, List<String>> = HashMap()
+    private var zhFreqMap: HashMap<String, Int> = HashMap()
+    private var zhPhraseMap: HashMap<String, Int> = HashMap()
     private var userFreq: MutableMap<String, Int> = prefs.loadCharFrequencies()
     private var assocLoaded: Boolean = false
 
@@ -24,6 +26,7 @@ class CangjieDictionary(
     fun ensureLoaded(version: Int = prefs.cangjieVersion) {
         if (!assocLoaded) {
             loadAssociations()
+            loadLanguageModel()
             assocLoaded = true
         }
         if (loadedVersion == version && table.isNotEmpty()) return
@@ -69,6 +72,44 @@ class CangjieDictionary(
         } catch (_: Exception) {
         }
         assocMap = map
+    }
+
+    private fun loadLanguageModel() {
+        val freq = HashMap<String, Int>(8000)
+        try {
+            context.assets.open("zh_freq.tsv").use { input ->
+                BufferedReader(InputStreamReader(input, Charsets.UTF_8)).useLines { lines ->
+                    for (line in lines) {
+                        val tab = line.indexOf('\t')
+                        if (tab > 0 && tab < line.length - 1) {
+                            val ch = line.substring(0, tab)
+                            val sc = line.substring(tab + 1).toIntOrNull() ?: continue
+                            freq[ch] = sc
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+        zhFreqMap = freq
+
+        val phrases = HashMap<String, Int>(24000)
+        try {
+            context.assets.open("zh_phrases.tsv").use { input ->
+                BufferedReader(InputStreamReader(input, Charsets.UTF_8)).useLines { lines ->
+                    for (line in lines) {
+                        val tab = line.indexOf('\t')
+                        if (tab > 0 && tab < line.length - 1) {
+                            val p = line.substring(0, tab)
+                            val sc = line.substring(tab + 1).toIntOrNull() ?: continue
+                            phrases[p] = sc
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+        zhPhraseMap = phrases
     }
 
     fun lookup(rawCode: String, maxResults: Int = 40): List<String> {
@@ -129,15 +170,25 @@ class CangjieDictionary(
     }
 
     /**
-     * Resolves single codes OR continuous multi-character Cangjie streams (e.g. `onfvnd` -> `你好`).
+     * Resolves single codes OR full continuous multi-character Cangjie sentences
+     * (e.g. `hqioinavndanmtp` -> `我今日好開心`, up to 160+ letters continuously).
      */
     fun lookupStream(rawStream: String, maxResults: Int = 36): List<CangjieCandidate> {
         ensureLoaded()
         return CangjieStreamSegmenter.resolveCandidates(
             rawStream = rawStream,
-            lookupExact = { code -> lookup(code, maxResults = 16) },
+            lookupExact = { code ->
+                if (code.contains('*')) {
+                    lookup(code, maxResults = maxResults)
+                } else {
+                    val raw = table[code]
+                    if (raw == null) emptyList() else List(raw.length) { raw[it].toString() }
+                }
+            },
             assocLookup = { prev -> assocMap[prev].orEmpty() },
             userFreq = { ch -> userFreq[ch] ?: 0 },
+            charFreq = { ch -> zhFreqMap[ch] ?: 0 },
+            phraseFreq = { phrase -> zhPhraseMap[phrase] ?: 0 },
             maxResults = maxResults
         )
     }
